@@ -1,0 +1,6 @@
+{
+  "name": "الدوري المصري العالمي",
+  "description": "لعبة كرة قدم ثلاثية الأبعاد للموبايل — الدوري المصري العالمي بنظام المسيرة الاحترافية والدوري المصري الممتاز.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
