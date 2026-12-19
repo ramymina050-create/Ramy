@@ -488,6 +488,22 @@ class MatchAudioEngine {
       t += durs[i];
     }
   }
+
+  public speakArabicAnnouncement(text: string) {
+    if (this.muted || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'ar-EG';
+      utter.rate = 1.02;
+      utter.pitch = 1.0;
+      utter.volume = 0.9;
+      synth.speak(utter);
+    } catch {
+      // SpeechSynthesis unavailable on this browser
+    }
+  }
 }
 
 export const matchAudio = new MatchAudioEngine();

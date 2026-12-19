@@ -57,3 +57,23 @@
     transform-origin: top left;
   }
 }
+
+@keyframes ticker-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(50%);
+  }
+}
+
+.animate-ticker-rtl {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: ticker-marquee 30s linear infinite;
+}
+
+.animate-ticker-rtl:hover {
+  animation-play-state: paused;
+}
+

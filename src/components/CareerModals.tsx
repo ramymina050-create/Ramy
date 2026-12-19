@@ -540,9 +540,14 @@ export const CareerModals: React.FC<CareerModalsProps> = ({
                           }
                           className="flex items-center justify-between rounded-xl border border-white/10 bg-neutral-900 p-2.5 text-right hover:bg-neutral-800 disabled:opacity-50"
                         >
-                          <div>
-                            <div className="text-xs font-black text-white">{club.nameAr}</div>
-                            <div className="text-[10px] text-amber-300">OVR {club.ovr}</div>
+                          <div className="flex min-w-0 items-center gap-2">
+                            <ClubBadge clubId={club.id} clubName={club.nameAr} size={30} className="shrink-0" />
+                            <div className="min-w-0">
+                              <div className="truncate text-xs font-black text-white">{club.nameAr}</div>
+                              <div className="text-[10px] font-bold text-amber-300">
+                                تقييم النادي: {club.ovr}
+                              </div>
+                            </div>
                           </div>
                           <span className="rounded bg-red-600 px-2 py-0.5 text-[10px] font-black text-white">
                             {career.offerSelfPendingClubId === club.id ? 'قيد الانتظار' : 'اطلب اللعب'}

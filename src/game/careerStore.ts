@@ -10,6 +10,7 @@ import {
   CareerState,
   CarSpec,
   ClubInfrastructure,
+  ClubSquadPlayer,
   ClubWorldCupState,
   CoachMessage,
   CreatedPlayer,
@@ -81,12 +82,162 @@ export const HAIR_OPTIONS: Array<{ id: HairStyle; labelAr: string; labelEn: stri
 ];
 
 export const CELEBRATION_OPTIONS: Array<{ id: GoalCelebrationId; nameAr: string; nameEn: string; descAr: string; icon: string }> = [
-  { id: 'camera', nameAr: 'الجري للكاميرا', nameEn: 'Run to Camera', descAr: 'جري سريع نحو كاميرا الملعب', icon: '📸' },
-  { id: 'siuuu', nameAr: 'قفزة ودوران Siuuu', nameEn: 'Siuuu Spin Jump', descAr: 'قفزة عالية مع دوران ١٨٠°', icon: '⚡' },
-  { id: 'sujood', nameAr: 'السجود', nameEn: 'Sujood', descAr: 'سجود شكر على عشب الملعب', icon: '🤲' },
-  { id: 'shirt_off', nameAr: 'خلع القميص', nameEn: 'Shirt Off', descAr: 'استعراض العضلات (بطاقة صفراء!)', icon: '💪' },
-  { id: 'dance', nameAr: 'رقصة جماعية', nameEn: 'Team Dance', descAr: 'رقصة احتفالية مع زملاء الفريق', icon: '🕺' },
+  { id: 'siuuu', nameAr: 'SIU - كريستيانو', nameEn: 'SIU - Cristiano', descAr: 'جري وقفزة عالية ودوران 180° وصيحة SIUUUU', icon: '⚡' },
+  { id: 'knee_slide', nameAr: 'ركبة على الأرض', nameEn: 'Knee Slide', descAr: 'تزحلق على الركبتين نحو الراية الركنية', icon: '🔥' },
+  { id: 'heart', nameAr: 'قلب للجماهير', nameEn: 'Heart Hands', descAr: 'علامة القلب باليدين للكاميرا والجمهور', icon: '❤️' },
+  { id: 'sujood', nameAr: 'سجدة شكر', nameEn: 'Sujud', descAr: 'سجدة شكر على عشب الملعب مثل محمد صلاح', icon: '🤲' },
+  { id: 'dance', nameAr: 'رقص برازيلي', nameEn: 'Dance', descAr: 'رقصة احتفالية سريعة مع الزملاء', icon: '🕺' },
 ];
+
+export const REAL_CLUB_COACHES: Record<string, { nameAr: string; initials: string; suitHex: string }> = {
+  club_ahly: { nameAr: 'مارسيل كولر', initials: 'م ك', suitHex: '#991b1b' },
+  club_zamalek: { nameAr: 'جوزيه جوميز', initials: 'ج ج', suitHex: '#334155' },
+  club_pyramids: { nameAr: 'كرونسلاف يورتشيتش', initials: 'ك ي', suitHex: '#1e3a8a' },
+  club_masry: { nameAr: 'علي ماهر', initials: 'ع م', suitHex: '#166534' },
+  club_ismaily: { nameAr: 'حمد إبراهيم', initials: 'ح إ', suitHex: '#a16207' },
+  club_ittihad: { nameAr: 'بابا فاسيليو', initials: 'ب ف', suitHex: '#15803d' },
+  club_ceramica: { nameAr: 'أيمن الرمادي', initials: 'أ ر', suitHex: '#991b1b' },
+  club_enppi: { nameAr: 'سيد ياسين', initials: 'س ي', suitHex: '#1d4ed8' },
+  club_smouha: { nameAr: 'أحمد سامي', initials: 'أ س', suitHex: '#0284c7' },
+  club_bank: { nameAr: 'طارق مصطفى', initials: 'ط م', suitHex: '#14532d' },
+  club_modern: { nameAr: 'طلعت يوسف', initials: 'ط ي', suitHex: '#1f2937' },
+  club_petrojet: { nameAr: 'سيد عيد', initials: 'س ع', suitHex: '#be123c' },
+  club_mahalla: { nameAr: 'أحمد عيد عبد الملك', initials: 'أ ع', suitHex: '#0369a1' },
+  club_gouna: { nameAr: 'علاء عبد العال', initials: 'ع ع', suitHex: '#a16207' },
+  club_talaea: { nameAr: 'عبد الحميد بسيوني', initials: 'ع ب', suitHex: '#991b1b' },
+  club_haras: { nameAr: 'محمد يوسف', initials: 'م ي', suitHex: '#7f1d1d' },
+  club_zed: { nameAr: 'مجدي عبد العاطي', initials: 'م ع', suitHex: '#111827' },
+  club_pharco: { nameAr: 'أحمد خطاب', initials: 'أ خ', suitHex: '#c2410c' },
+  club_kahraba: { nameAr: 'ياسر الكناني', initials: 'ي ك', suitHex: '#ca8a04' },
+  club_mokawloon: { nameAr: 'مكي محمد', initials: 'م م', suitHex: '#a16207' },
+  club_wadi_degla: { nameAr: 'محمد الشيخ', initials: 'م ش', suitHex: '#b45309' },
+  club_youth: { nameAr: 'كابتن خالد جلال', initials: 'خ ج', suitHex: '#047857' },
+  eu_madrid: { nameAr: 'كارلو أنشيلوتي', initials: 'ك أ', suitHex: '#1e293b' },
+  eu_barca: { nameAr: 'هانسي فليك', initials: 'هـ ف', suitHex: '#1e3a8a' },
+  eu_liverpool: { nameAr: 'آرني سلوت', initials: 'آ س', suitHex: '#991b1b' },
+  cwc_city: { nameAr: 'بيب جوارديولا', initials: 'ب ج', suitHex: '#0284c7' },
+};
+
+export function getClubCoachInfo(clubId: string): { nameAr: string; initials: string; suitHex: string } {
+  return (
+    REAL_CLUB_COACHES[clubId] ?? {
+      nameAr: 'مدرب الفريق الأول',
+      initials: 'م ف',
+      suitHex: '#1f2937',
+    }
+  );
+}
+
+export function getOnlineRankInfo(points: number): {
+  tier: 'bronze' | 'silver' | 'gold' | 'platinum';
+  labelAr: string;
+  badge: string;
+  colorClass: string;
+} {
+  if (points >= 300) return { tier: 'platinum', labelAr: 'بلاتيني', badge: '💎', colorClass: 'text-cyan-300' };
+  if (points >= 180) return { tier: 'gold', labelAr: 'ذهبي', badge: '🥇', colorClass: 'text-amber-300' };
+  if (points >= 80) return { tier: 'silver', labelAr: 'فضي', badge: '🥈', colorClass: 'text-slate-200' };
+  return { tier: 'bronze', labelAr: 'برونزي', badge: '🥉', colorClass: 'text-orange-300' };
+}
+
+export function getCoachMatchDecision(career: CareerState): {
+  decision: 'starter' | 'bench_60' | 'bench_70' | 'bench_80' | 'injured_out';
+  subOnMinute: number;
+  messageAr: string;
+} {
+  const playerName = career.player.name || 'رامي';
+  const fitness = career.fitnessPct ?? 85;
+  const lastRating = career.lastMatchRating ?? 7.2;
+
+  if (career.injuredMatchesLeft > 0) {
+    const injLabel = career.injuryNameAr || 'شد عضلي';
+    return {
+      decision: 'injured_out',
+      subOnMinute: 99,
+      messageAr: `المدرب: ${playerName} مصاب (${injLabel})، مش هيلعب الماتش ده — باقي ${career.injuredMatchesLeft} ماتش`,
+    };
+  }
+  if (career.matchesPlayed < 2) {
+    return {
+      decision: 'bench_80',
+      subOnMinute: 80,
+      messageAr: `المدرب: ${playerName} لاعب شاب (١٧ سنة) — ابدأ على الدكة وهتنزل آخر ١٠ دقايق (الدقيقة 80) لإثبات نفسك!`,
+    };
+  }
+  if (fitness < 60) {
+    return {
+      decision: 'bench_70',
+      subOnMinute: 70,
+      messageAr: `المدرب: ${playerName} تعبان (اللياقة ${fitness}%)، هقعده احتياط وهنزله آخر ٢٠ دقيقة`,
+    };
+  }
+  if (career.matchesPlayed > 0 && lastRating < 6.0) {
+    return {
+      decision: 'bench_60',
+      subOnMinute: 60,
+      messageAr: `المدرب: ${playerName}، انت احتياط النهارده، استعد، هنزلك الشوط التاني الدقيقة 60`,
+    };
+  }
+  return {
+    decision: 'starter',
+    subOnMinute: 0,
+    messageAr: `المدرب: ${playerName} أساسي اليوم لمدة ٩٠ دقيقة — العب بقوة!`,
+  };
+}
+
+export function getPlayerStars(ovr: number): 1 | 2 | 3 | 4 | 5 {
+  if (ovr >= 90) return 5;
+  if (ovr >= 80) return 4;
+  if (ovr >= 70) return 3;
+  if (ovr >= 60) return 2;
+  return 1;
+}
+
+export function formatMarketValueEur(val: number): string {
+  const safe = Math.max(100000, Math.round(val));
+  if (safe >= 1000000) {
+    const m = (safe / 1000000).toFixed(safe % 1000000 === 0 ? 1 : 2).replace(/\.00$/, '.0');
+    return `${m} مليون €`;
+  }
+  return `${Math.round(safe / 1000)} ألف €`;
+}
+
+export function getCareerLevelProgress(career: CareerState): {
+  level: number;
+  pct: number;
+  matchesToNext: number;
+} {
+  const mp = career.matchesPlayed ?? 0;
+  const level = Math.min(50, Math.max(1, 1 + Math.floor(mp / 10)));
+  const pct = level >= 50 ? 100 : (mp % 10) * 10;
+  const matchesToNext = level >= 50 ? 0 : 10 - (mp % 10);
+  return { level, pct, matchesToNext };
+}
+
+export function applyPowerPointUpgrade(
+  career: CareerState,
+  stat: 'pac' | 'sho' | 'pas' | 'dri' | 'def' | 'phy'
+): CareerState {
+  const pts = career.powerPoints ?? 0;
+  if (pts <= 0) return career;
+  const prevUp = career.powerUpgrades ?? { pac: 0, sho: 0, pas: 0, dri: 0, def: 0, phy: 0 };
+  const nextUp = { ...prevUp, [stat]: prevUp[stat] + 1 };
+  const nextState: CareerState = {
+    ...career,
+    powerPoints: pts - 1,
+    powerUpgrades: nextUp,
+  };
+  const newOvr = getUserOvr(nextState);
+  const prevStars = career.previousStars ?? getPlayerStars(getUserOvr(career));
+  const newStars = getPlayerStars(newOvr);
+  const finalState: CareerState = {
+    ...nextState,
+    previousStars: newStars,
+    starCelebrationPending: newStars > prevStars ? newStars : nextState.starCelebrationPending,
+  };
+  saveCareerState(finalState);
+  return finalState;
+}
 
 export const CAR_CATALOG: CarSpec[] = [
   { id: 'fiat128', nameAr: 'فيات ١٢٨', nameEn: 'Fiat 128', price: 500, minOvr: 60, colorHex: '#dc2626', badgeAr: 'بداية متواضعة' },
@@ -251,7 +402,7 @@ export interface ProgressionTierSpec {
 export const PROGRESSION_TIERS: Record<ProgressionLevel, ProgressionTierSpec> = {
   1: {
     level: 1,
-    nameAr: 'المستوى ١: دوري الناشئين',
+    nameAr: 'الدوري المصري الممتاز - المستوى ١',
     tierDescAr: 'خصوم ٥٥-٦٠ OVR · سرعة هادئة · فوز = +٢٠٠ عملة',
     oppOvrRange: [55, 60],
     oppSpeedMult: 0.88,
@@ -322,24 +473,27 @@ export const PROGRESSION_TIERS: Record<ProgressionLevel, ProgressionTierSpec> = 
 };
 
 export const EGYPTIAN_CLUBS_SEED: Array<Omit<LeagueClub, 'played' | 'won' | 'drawn' | 'lost' | 'gf' | 'ga' | 'pts'>> = [
-  { id: 'club_youth', nameAr: 'نادي الناشئين', nameEn: 'Youth Academy FC', shortAr: 'الناشئين', ovr: 62, tier: 'youth', stadiumAr: 'ملعب الناشئين', kit: { primaryHex: '#dc2626', trimHex: '#ffffff', shortsHex: '#991b1b', socksHex: '#dc2626', clubTag: 'الناشئين' } },
-  { id: 'club_ahly', nameAr: 'النادي الأهلي', nameEn: 'Al Ahly SC', shortAr: 'الأهلي', ovr: 86, tier: 'premier', stadiumAr: 'ستاد القاهرة الدولي', kit: { primaryHex: '#c81e2b', trimHex: '#ffffff', shortsHex: '#f8fafc', socksHex: '#c81e2b', clubTag: 'الأهلي' } },
-  { id: 'club_zamalek', nameAr: 'نادي الزمالك', nameEn: 'Zamalek SC', shortAr: 'الزمالك', ovr: 84, tier: 'premier', stadiumAr: 'ستاد القاهرة الدولي', kit: { primaryHex: '#f8fafc', trimHex: '#dc2626', shortsHex: '#f8fafc', socksHex: '#f8fafc', clubTag: 'الزمالك' } },
-  { id: 'club_pyramids', nameAr: 'بيراميدز', nameEn: 'Pyramids FC', shortAr: 'بيراميدز', ovr: 82, tier: 'premier', stadiumAr: 'ستاد الدفاع الجوي', kit: { primaryHex: '#1d4ed8', trimHex: '#38bdf8', shortsHex: '#1e3a8a', socksHex: '#1d4ed8', clubTag: 'بيراميدز' } },
-  { id: 'club_masry', nameAr: 'المصري البورسعيدي', nameEn: 'Al Masry SC', shortAr: 'المصري', ovr: 75, tier: 'premier', stadiumAr: 'ستاد السويس الجديد', kit: { primaryHex: '#15803d', trimHex: '#ffffff', shortsHex: '#166534', socksHex: '#15803d', clubTag: 'المصري' } },
-  { id: 'club_ceramica', nameAr: 'سيراميكا كليوباترا', nameEn: 'Ceramica Cleopatra', shortAr: 'سيراميكا', ovr: 74, tier: 'premier', stadiumAr: 'ستاد المقاولون', kit: { primaryHex: '#b91c1c', trimHex: '#fbbf24', shortsHex: '#7f1d1d', socksHex: '#b91c1c', clubTag: 'سيراميكا' } },
-  { id: 'club_ismaily', nameAr: 'الإسماعيلي', nameEn: 'Ismaily SC', shortAr: 'الإسماعيلي', ovr: 73, tier: 'premier', stadiumAr: 'ستاد الإسماعيلية', kit: { primaryHex: '#eab308', trimHex: '#1d4ed8', shortsHex: '#1e40af', socksHex: '#eab308', clubTag: 'الدراويش' } },
-  { id: 'club_ittihad', nameAr: 'الاتحاد السكندري', nameEn: 'Al Ittihad Alex', shortAr: 'الاتحاد', ovr: 73, tier: 'premier', stadiumAr: 'ستاد الإسكندرية', kit: { primaryHex: '#166534', trimHex: '#ffffff', shortsHex: '#f8fafc', socksHex: '#166534', clubTag: 'الاتحاد' } },
-  { id: 'club_modern', nameAr: 'مودرن سبورت', nameEn: 'Modern Sport', shortAr: 'مودرن', ovr: 73, tier: 'premier', stadiumAr: 'ستاد السلام', kit: { primaryHex: '#991b1b', trimHex: '#f8fafc', shortsHex: '#111827', socksHex: '#991b1b', clubTag: 'مودرن' } },
-  { id: 'club_zed', nameAr: 'زد إف سي', nameEn: 'ZED FC', shortAr: 'زد', ovr: 72, tier: 'premier', stadiumAr: 'ستاد القاهرة', kit: { primaryHex: '#047857', trimHex: '#fde047', shortsHex: '#064e3b', socksHex: '#047857', clubTag: 'زد' } },
-  { id: 'club_enppi', nameAr: 'إنبي', nameEn: 'ENPPI SC', shortAr: 'إنبي', ovr: 72, tier: 'second', stadiumAr: 'ستاد بتروسبورت', kit: { primaryHex: '#2563eb', trimHex: '#f8fafc', shortsHex: '#1e3a8a', socksHex: '#2563eb', clubTag: 'إنبي' } },
-  { id: 'club_smouha', nameAr: 'سموحة', nameEn: 'Smouha SC', shortAr: 'سموحة', ovr: 72, tier: 'second', stadiumAr: 'ستاد برج العرب', kit: { primaryHex: '#0284c7', trimHex: '#ffffff', shortsHex: '#0369a1', socksHex: '#0284c7', clubTag: 'سموحة' } },
-  { id: 'club_bank', nameAr: 'البنك الأهلي', nameEn: 'National Bank SC', shortAr: 'البنك', ovr: 71, tier: 'second', stadiumAr: 'ستاد بتروسبورت', kit: { primaryHex: '#ea580c', trimHex: '#111827', shortsHex: '#111827', socksHex: '#ea580c', clubTag: 'البنك' } },
-  { id: 'club_talaea', nameAr: 'طلائع الجيش', nameEn: 'Talaea El Gaish', shortAr: 'الطلائع', ovr: 71, tier: 'second', stadiumAr: 'ستاد جهاز الرياضة', kit: { primaryHex: '#b91c1c', trimHex: '#111827', shortsHex: '#111827', socksHex: '#b91c1c', clubTag: 'الطلائع' } },
-  { id: 'club_pharco', nameAr: 'فاركو', nameEn: 'Pharco FC', shortAr: 'فاركو', ovr: 70, tier: 'second', stadiumAr: 'ستاد حرس الحدود', kit: { primaryHex: '#f97316', trimHex: '#ffffff', shortsHex: '#1e293b', socksHex: '#f97316', clubTag: 'فاركو' } },
-  { id: 'club_gouna', nameAr: 'الجونة', nameEn: 'El Gouna FC', shortAr: 'الجونة', ovr: 70, tier: 'second', stadiumAr: 'ملعب خالد بشارة', kit: { primaryHex: '#1e293b', trimHex: '#facc15', shortsHex: '#0f172a', socksHex: '#1e293b', clubTag: 'الجونة' } },
-  { id: 'club_mahalla', nameAr: 'غزل المحلة', nameEn: 'Ghazl El Mahalla', shortAr: 'المحلة', ovr: 68, tier: 'youth', stadiumAr: 'ستاد المحلة', kit: { primaryHex: '#0ea5e9', trimHex: '#ffffff', shortsHex: '#0284c7', socksHex: '#0ea5e9', clubTag: 'المحلة' } },
-  { id: 'club_petrojet', nameAr: 'بتروجيت', nameEn: 'Petrojet FC', shortAr: 'بتروجيت', ovr: 67, tier: 'youth', stadiumAr: 'ستاد السويس', kit: { primaryHex: '#be123c', trimHex: '#38bdf8', shortsHex: '#1e293b', socksHex: '#be123c', clubTag: 'بتروجيت' } },
+  { id: 'club_ahly', nameAr: 'الأهلي', nameEn: 'Al Ahly SC', shortAr: 'الأهلي', ovr: 78, tier: 'premier', stadiumAr: 'ستاد القاهرة الدولي', kit: { primaryHex: '#c81e2b', trimHex: '#ffffff', shortsHex: '#f8fafc', socksHex: '#c81e2b', clubTag: 'الأهلي' } },
+  { id: 'club_zamalek', nameAr: 'الزمالك', nameEn: 'Zamalek SC', shortAr: 'الزمالك', ovr: 75, tier: 'premier', stadiumAr: 'ستاد القاهرة الدولي', kit: { primaryHex: '#f8fafc', trimHex: '#dc2626', shortsHex: '#f8fafc', socksHex: '#f8fafc', clubTag: 'الزمالك' } },
+  { id: 'club_pyramids', nameAr: 'بيراميدز', nameEn: 'Pyramids FC', shortAr: 'بيراميدز', ovr: 74, tier: 'premier', stadiumAr: 'ستاد الدفاع الجوي', kit: { primaryHex: '#1d4ed8', trimHex: '#38bdf8', shortsHex: '#1e3a8a', socksHex: '#1d4ed8', clubTag: 'بيراميدز' } },
+  { id: 'club_masry', nameAr: 'المصري', nameEn: 'Al Masry SC', shortAr: 'المصري', ovr: 70, tier: 'premier', stadiumAr: 'ستاد بورسعيد', kit: { primaryHex: '#15803d', trimHex: '#ffffff', shortsHex: '#166534', socksHex: '#15803d', clubTag: 'المصري' } },
+  { id: 'club_ismaily', nameAr: 'الإسماعيلي', nameEn: 'Ismaily SC', shortAr: 'الإسماعيلي', ovr: 68, tier: 'premier', stadiumAr: 'ستاد الإسماعيلية', kit: { primaryHex: '#eab308', trimHex: '#1d4ed8', shortsHex: '#1e40af', socksHex: '#eab308', clubTag: 'الدراويش' } },
+  { id: 'club_ittihad', nameAr: 'الاتحاد السكندري', nameEn: 'Al Ittihad Alexandria', shortAr: 'الاتحاد', ovr: 68, tier: 'premier', stadiumAr: 'ستاد الإسكندرية', kit: { primaryHex: '#166534', trimHex: '#ffffff', shortsHex: '#f8fafc', socksHex: '#166534', clubTag: 'الاتحاد' } },
+  { id: 'club_ceramica', nameAr: 'سيراميكا كليوباترا', nameEn: 'Ceramica Cleopatra', shortAr: 'سيراميكا', ovr: 70, tier: 'premier', stadiumAr: 'ستاد المقاولون العرب', kit: { primaryHex: '#b91c1c', trimHex: '#fbbf24', shortsHex: '#7f1d1d', socksHex: '#b91c1c', clubTag: 'سيراميكا' } },
+  { id: 'club_enppi', nameAr: 'إنبي', nameEn: 'ENPPI', shortAr: 'إنبي', ovr: 67, tier: 'second', stadiumAr: 'ستاد بتروسبورت', kit: { primaryHex: '#2563eb', trimHex: '#f97316', shortsHex: '#1e3a8a', socksHex: '#2563eb', clubTag: 'إنبي' } },
+  { id: 'club_smouha', nameAr: 'سموحة', nameEn: 'Smouha', shortAr: 'سموحة', ovr: 67, tier: 'second', stadiumAr: 'ستاد الإسكندرية', kit: { primaryHex: '#0284c7', trimHex: '#ffffff', shortsHex: '#0369a1', socksHex: '#0284c7', clubTag: 'سموحة' } },
+  { id: 'club_bank', nameAr: 'البنك الأهلي', nameEn: 'National Bank of Egypt', shortAr: 'البنك', ovr: 66, tier: 'second', stadiumAr: 'ستاد بتروسبورت', kit: { primaryHex: '#14532d', trimHex: '#f97316', shortsHex: '#111827', socksHex: '#14532d', clubTag: 'البنك' } },
+  { id: 'club_modern', nameAr: 'مودرن سبورت', nameEn: 'Modern Sport', shortAr: 'مودرن', ovr: 67, tier: 'premier', stadiumAr: 'ستاد السلام', kit: { primaryHex: '#f8fafc', trimHex: '#dc2626', shortsHex: '#111827', socksHex: '#f8fafc', clubTag: 'مودرن' } },
+  { id: 'club_petrojet', nameAr: 'بتروجيت', nameEn: 'Petrojet', shortAr: 'بتروجيت', ovr: 63, tier: 'second', stadiumAr: 'ستاد السويس', kit: { primaryHex: '#be123c', trimHex: '#38bdf8', shortsHex: '#1e293b', socksHex: '#be123c', clubTag: 'بتروجيت' } },
+  { id: 'club_mahalla', nameAr: 'غزل المحلة', nameEn: 'Ghazl El Mahalla', shortAr: 'المحلة', ovr: 63, tier: 'second', stadiumAr: 'ستاد المحلة', kit: { primaryHex: '#0ea5e9', trimHex: '#ffffff', shortsHex: '#0284c7', socksHex: '#0ea5e9', clubTag: 'المحلة' } },
+  { id: 'club_gouna', nameAr: 'الجونة', nameEn: 'El Gouna', shortAr: 'الجونة', ovr: 64, tier: 'second', stadiumAr: 'ملعب خالد بشارة', kit: { primaryHex: '#facc15', trimHex: '#0f172a', shortsHex: '#0f172a', socksHex: '#facc15', clubTag: 'الجونة' } },
+  { id: 'club_talaea', nameAr: 'طلائع الجيش', nameEn: "Tala'ea El Gaish", shortAr: 'الطلائع', ovr: 65, tier: 'second', stadiumAr: 'ستاد جهاز الرياضة', kit: { primaryHex: '#b91c1c', trimHex: '#111827', shortsHex: '#111827', socksHex: '#b91c1c', clubTag: 'الطلائع' } },
+  { id: 'club_haras', nameAr: 'حرس الحدود', nameEn: 'Haras El Hodoud', shortAr: 'الحرس', ovr: 62, tier: 'second', stadiumAr: 'ستاد حرس الحدود', kit: { primaryHex: '#991b1b', trimHex: '#f8fafc', shortsHex: '#1e293b', socksHex: '#991b1b', clubTag: 'الحرس' } },
+  { id: 'club_zed', nameAr: 'زد', nameEn: 'ZED FC', shortAr: 'زد', ovr: 68, tier: 'premier', stadiumAr: 'ستاد القاهرة الدولي', kit: { primaryHex: '#111827', trimHex: '#a3e635', shortsHex: '#111827', socksHex: '#111827', clubTag: 'زد' } },
+  { id: 'club_pharco', nameAr: 'فاركو', nameEn: 'Pharco', shortAr: 'فاركو', ovr: 64, tier: 'second', stadiumAr: 'ستاد برج العرب', kit: { primaryHex: '#ea580c', trimHex: '#ffffff', shortsHex: '#1e293b', socksHex: '#ea580c', clubTag: 'فاركو' } },
+  { id: 'club_kahraba', nameAr: 'كهرباء الإسماعيلية', nameEn: 'Kahraba Ismailia', shortAr: 'الكهرباء', ovr: 60, tier: 'youth', stadiumAr: 'ستاد الإسماعيلية', kit: { primaryHex: '#facc15', trimHex: '#1e3a8a', shortsHex: '#1e3a8a', socksHex: '#facc15', clubTag: 'كهرباء' } },
+  { id: 'club_mokawloon', nameAr: 'المقاولون العرب', nameEn: 'Al Mokawloon', shortAr: 'المقاولون', ovr: 64, tier: 'second', stadiumAr: 'ستاد عثمان أحمد عثمان', kit: { primaryHex: '#eab308', trimHex: '#111827', shortsHex: '#111827', socksHex: '#eab308', clubTag: 'المقاولون' } },
+  { id: 'club_wadi_degla', nameAr: 'وادي دجلة', nameEn: 'Wadi Degla', shortAr: 'دجلة', ovr: 63, tier: 'second', stadiumAr: 'ستاد السلام', kit: { primaryHex: '#f59e0b', trimHex: '#111827', shortsHex: '#111827', socksHex: '#f59e0b', clubTag: 'دجلة' } },
 ];
 
 export const SECOND_DIV_CLUBS_SEED: Array<{ id: string; nameAr: string; ovr: number; kit: LeagueClub['kit'] }> = [
@@ -734,7 +888,450 @@ export const CLUB_REAL_ROSTERS: Record<string, Array<{ nameAr: string; number: n
     { nameAr: 'فورت', number: 32, role: 'RB' },
     { nameAr: 'باو فيكتور', number: 18, role: 'ST' },
   ],
+  club_haras: [
+    { nameAr: 'محمد سيحا', number: 1, role: 'GK' },
+    { nameAr: 'مؤمن عوض', number: 2, role: 'RB' },
+    { nameAr: 'إسلام عبد الله', number: 4, role: 'RCB' },
+    { nameAr: 'إبراهيم القاضي', number: 5, role: 'LCB' },
+    { nameAr: 'أحمد شديد', number: 13, role: 'LB' },
+    { nameAr: 'مصطفى جمال', number: 8, role: 'CDM' },
+    { nameAr: 'فوزي الحناوي', number: 14, role: 'LCM' },
+    { nameAr: 'أحمد داوودا', number: 10, role: 'RCM' },
+    { nameAr: 'حازم محمد', number: 11, role: 'RW' },
+    { nameAr: 'كاريديولا', number: 7, role: 'LW' },
+    { nameAr: 'محمود ممدوح', number: 9, role: 'ST' },
+    { nameAr: 'محمود الزنفلي', number: 16, role: 'GK' },
+    { nameAr: 'محمد أشرف روقا', number: 15, role: 'LCM' },
+    { nameAr: 'عمرو جمال', number: 19, role: 'ST' },
+    { nameAr: 'محمد الدغيمي', number: 3, role: 'RCB' },
+    { nameAr: 'كريم يحيى', number: 22, role: 'RB' },
+  ],
+  club_kahraba: [
+    { nameAr: 'علي فرج', number: 1, role: 'GK' },
+    { nameAr: 'محمد شكري', number: 2, role: 'RB' },
+    { nameAr: 'حسن مجدي', number: 4, role: 'RCB' },
+    { nameAr: 'أحمد سمير', number: 5, role: 'LCB' },
+    { nameAr: 'عمر نبيل', number: 13, role: 'LB' },
+    { nameAr: 'يوسف جلال', number: 6, role: 'CDM' },
+    { nameAr: 'سيف الدين عادل', number: 8, role: 'LCM' },
+    { nameAr: 'أحمد فتحي كهربا', number: 10, role: 'RCM' },
+    { nameAr: 'كريم حسن', number: 7, role: 'RW' },
+    { nameAr: 'شادي محمود', number: 11, role: 'LW' },
+    { nameAr: 'محمد أوناجم', number: 9, role: 'ST' },
+    { nameAr: 'رامي حسن', number: 16, role: 'GK' },
+    { nameAr: 'إسلام فوزي', number: 12, role: 'RCB' },
+    { nameAr: 'خالد سعيد', number: 14, role: 'LCM' },
+    { nameAr: 'طارق علي', number: 17, role: 'RW' },
+    { nameAr: 'سامح إبراهيم', number: 19, role: 'ST' },
+  ],
+  club_mokawloon: [
+    { nameAr: 'محمود أبو السعود', number: 1, role: 'GK' },
+    { nameAr: 'أمير عابد', number: 2, role: 'RB' },
+    { nameAr: 'فاروقا نور الدين', number: 4, role: 'RCB' },
+    { nameAr: 'أحمد علاء', number: 5, role: 'LCB' },
+    { nameAr: 'جوزيف أوشايا', number: 13, role: 'LB' },
+    { nameAr: 'أحمد الشيمي', number: 8, role: 'CDM' },
+    { nameAr: 'محمد مجلي', number: 6, role: 'LCM' },
+    { nameAr: 'عبد الرحمن خالد جبنة', number: 10, role: 'RCM' },
+    { nameAr: 'لؤي وائل', number: 11, role: 'RW' },
+    { nameAr: 'عماد ميهوب', number: 7, role: 'LW' },
+    { nameAr: 'محمد سالم', number: 9, role: 'ST' },
+    { nameAr: 'عامر عامر', number: 16, role: 'GK' },
+    { nameAr: 'عمر سافيولا', number: 14, role: 'LCM' },
+    { nameAr: 'أحمد مودي', number: 15, role: 'RCB' },
+    { nameAr: 'زياد فرج', number: 18, role: 'LW' },
+    { nameAr: 'مامادو نياس', number: 19, role: 'ST' },
+  ],
+  club_wadi_degla: [
+    { nameAr: 'عمرو حسام', number: 1, role: 'GK' },
+    { nameAr: 'أحمد دحروج', number: 2, role: 'RB' },
+    { nameAr: 'إسلام كانو', number: 4, role: 'RCB' },
+    { nameAr: 'محمود مرعي دجلة', number: 5, role: 'LCB' },
+    { nameAr: 'كريم الدبيس', number: 13, role: 'LB' },
+    { nameAr: 'أحمد أيمن', number: 6, role: 'CDM' },
+    { nameAr: 'محمد عبد العاطي', number: 8, role: 'LCM' },
+    { nameAr: 'يوسف وائل', number: 10, role: 'RCM' },
+    { nameAr: 'إبراهيم البهنسي', number: 7, role: 'RW' },
+    { nameAr: 'محمود دياسطي', number: 11, role: 'LW' },
+    { nameAr: 'علي حسين', number: 9, role: 'ST' },
+    { nameAr: 'عبد الرحمن عاطف', number: 16, role: 'GK' },
+    { nameAr: 'مصطفى شبيطة', number: 14, role: 'LCM' },
+    { nameAr: 'عمر رضا', number: 15, role: 'RCB' },
+    { nameAr: 'حسن مصطفى', number: 17, role: 'RW' },
+    { nameAr: 'أحمد حسن', number: 19, role: 'ST' },
+  ],
+  club_modern: [
+    { nameAr: 'محمود جنش', number: 1, role: 'GK' },
+    { nameAr: 'باسم علي', number: 2, role: 'RB' },
+    { nameAr: 'محمود رزق', number: 4, role: 'RCB' },
+    { nameAr: 'علي الفيل', number: 5, role: 'LCB' },
+    { nameAr: 'جوناثان نجويم', number: 13, role: 'LB' },
+    { nameAr: 'غنام محمد', number: 6, role: 'CDM' },
+    { nameAr: 'محمد صادق مودرن', number: 8, role: 'LCM' },
+    { nameAr: 'محمد فاروق', number: 10, role: 'RCM' },
+    { nameAr: 'علي زعزع', number: 7, role: 'RW' },
+    { nameAr: 'أحمد عاطف', number: 11, role: 'LW' },
+    { nameAr: 'أرنولد إيبا', number: 9, role: 'ST' },
+    { nameAr: 'أحمد يحيى', number: 16, role: 'GK' },
+    { nameAr: 'عبد الكبير', number: 14, role: 'LCM' },
+    { nameAr: 'طارق طه', number: 15, role: 'LB' },
+    { nameAr: 'أحمد خالد كباكا', number: 18, role: 'RCM' },
+    { nameAr: 'مروان محسن', number: 19, role: 'ST' },
+  ],
+  club_zed: [
+    { nameAr: 'علي لطفي', number: 1, role: 'GK' },
+    { nameAr: 'أحمد سيد عبد النبي', number: 2, role: 'RB' },
+    { nameAr: 'محمد إسماعيل', number: 4, role: 'RCB' },
+    { nameAr: 'مصطفى العش', number: 5, role: 'LCB' },
+    { nameAr: 'محمد أشرف', number: 13, role: 'LB' },
+    { nameAr: 'أحمد الصغيري', number: 6, role: 'CDM' },
+    { nameAr: 'بيتر موتوموسي', number: 8, role: 'LCM' },
+    { nameAr: 'ماتاجو ماجاسا', number: 10, role: 'RCM' },
+    { nameAr: 'مصطفى سعد ميسي', number: 7, role: 'RW' },
+    { nameAr: 'عبد الرحمن البانوبي', number: 11, role: 'LW' },
+    { nameAr: 'شادي حسين', number: 9, role: 'ST' },
+    { nameAr: 'عمرو حسام زد', number: 16, role: 'GK' },
+    { nameAr: 'أحمد زكي', number: 14, role: 'LB' },
+    { nameAr: 'محمد سوانيه', number: 15, role: 'RW' },
+    { nameAr: 'عمار حمدي', number: 17, role: 'RCM' },
+    { nameAr: 'ديلسون كاموني', number: 19, role: 'ST' },
+  ],
+  club_pharco: [
+    { nameAr: 'محمد سعيد شيكا', number: 1, role: 'GK' },
+    { nameAr: 'جيفرسون إنكادا', number: 2, role: 'RB' },
+    { nameAr: 'ياسين مرعي', number: 4, role: 'RCB' },
+    { nameAr: 'أحمد عوض', number: 5, role: 'LCB' },
+    { nameAr: 'عزمي غومة', number: 13, role: 'LB' },
+    { nameAr: 'محمود جهاد', number: 6, role: 'CDM' },
+    { nameAr: 'أحمد البحراوي', number: 8, role: 'LCM' },
+    { nameAr: 'إينوك بنجامين', number: 10, role: 'RCM' },
+    { nameAr: 'أحمد شريف', number: 7, role: 'RW' },
+    { nameAr: 'وليد علي', number: 11, role: 'LW' },
+    { nameAr: 'عمرو ناصر', number: 9, role: 'ST' },
+    { nameAr: 'محمد نديم', number: 16, role: 'GK' },
+    { nameAr: 'سيف تيري', number: 14, role: 'ST' },
+    { nameAr: 'بابا كولي', number: 15, role: 'RCB' },
+    { nameAr: 'محمد فخري', number: 18, role: 'LCM' },
+    { nameAr: 'أحمد فؤاد', number: 19, role: 'LW' },
+  ],
+  club_gouna: [
+    { nameAr: 'محمد علاء', number: 1, role: 'GK' },
+    { nameAr: 'أحمد مجدي', number: 2, role: 'RB' },
+    { nameAr: 'أحمد العش', number: 4, role: 'RCB' },
+    { nameAr: 'أحمد شوشة', number: 5, role: 'LCB' },
+    { nameAr: 'أليو جاتا', number: 13, role: 'LB' },
+    { nameAr: 'نور السيد', number: 6, role: 'CDM' },
+    { nameAr: 'حفيظ إبراهيم', number: 8, role: 'LCM' },
+    { nameAr: 'رضا صلاح', number: 10, role: 'RCM' },
+    { nameAr: 'سيف شيكا', number: 7, role: 'RW' },
+    { nameAr: 'أحمد محمود', number: 11, role: 'LW' },
+    { nameAr: 'أرنو راندريانانتيناينا', number: 9, role: 'ST' },
+    { nameAr: 'أحمد مسعود', number: 16, role: 'GK' },
+    { nameAr: 'كريم ممدوح', number: 14, role: 'RW' },
+    { nameAr: 'محمود عبده', number: 15, role: 'LB' },
+    { nameAr: 'بلال السيد', number: 18, role: 'LCM' },
+    { nameAr: 'مروان محسن الجونة', number: 19, role: 'ST' },
+  ],
+  club_mahalla: [
+    { nameAr: 'عامر عامر محلة', number: 1, role: 'GK' },
+    { nameAr: 'عمرو الجزار', number: 2, role: 'RB' },
+    { nameAr: 'أحمد كاستيلو', number: 4, role: 'RCB' },
+    { nameAr: 'محمد جابر', number: 5, role: 'LCB' },
+    { nameAr: 'يحيى زكريا', number: 13, role: 'LB' },
+    { nameAr: 'خالد الإخميمي', number: 6, role: 'CDM' },
+    { nameAr: 'حميدو فتاو', number: 8, role: 'LCM' },
+    { nameAr: 'إبراهيم حسن محلة', number: 10, role: 'RCM' },
+    { nameAr: 'محمد أشرف محلة', number: 7, role: 'RW' },
+    { nameAr: 'حسام جريشة', number: 11, role: 'LW' },
+    { nameAr: 'محمد بن حمودة', number: 9, role: 'ST' },
+    { nameAr: 'أحمد النفراوي', number: 16, role: 'GK' },
+    { nameAr: 'أسامة النجار', number: 14, role: 'RCB' },
+    { nameAr: 'محمد حمدي زكي', number: 15, role: 'ST' },
+    { nameAr: 'موري توريه', number: 18, role: 'CDM' },
+    { nameAr: 'عبده يحيى', number: 19, role: 'LW' },
+  ],
+  club_petrojet: [
+    { nameAr: 'عمر صلاح', number: 1, role: 'GK' },
+    { nameAr: 'محمود شديد', number: 2, role: 'RB' },
+    { nameAr: 'هادي رياض', number: 4, role: 'RCB' },
+    { nameAr: 'أحمد بحبح', number: 5, role: 'LCB' },
+    { nameAr: 'توفيق محمد', number: 13, role: 'LB' },
+    { nameAr: 'محمد علي عكاشة', number: 6, role: 'CDM' },
+    { nameAr: 'رشاد المتولي', number: 8, role: 'LCM' },
+    { nameAr: 'حامد حمدان', number: 10, role: 'RCM' },
+    { nameAr: 'بدر موسى', number: 7, role: 'RW' },
+    { nameAr: 'مصطفى الجمل', number: 11, role: 'LW' },
+    { nameAr: 'غابرييل شيكودي', number: 9, role: 'ST' },
+    { nameAr: 'محمد خليفة', number: 16, role: 'GK' },
+    { nameAr: 'خالد أبو زيادة', number: 14, role: 'LCM' },
+    { nameAr: 'أدهم حامد', number: 15, role: 'CDM' },
+    { nameAr: 'إسلام هشام', number: 17, role: 'RW' },
+    { nameAr: 'أحمد فاروق', number: 19, role: 'ST' },
+  ],
 };
+
+export const DEFAULT_CLUB_BUDGETS: Record<string, number> = {
+  club_ahly: 1200000,
+  club_zamalek: 850000,
+  club_pyramids: 1400000,
+  club_masry: 320000,
+  club_ceramica: 380000,
+  club_ismaily: 160000,
+  club_ittihad: 200000,
+  club_modern: 300000,
+  club_zed: 350000,
+  club_enppi: 220000,
+  club_smouha: 200000,
+  club_bank: 260000,
+  club_talaea: 150000,
+  club_pharco: 110000,
+  club_gouna: 90000,
+  club_mahalla: 50000,
+  club_petrojet: 45000,
+  club_haras: 60000,
+  club_kahraba: 40000,
+  club_mokawloon: 120000,
+  club_wadi_degla: 130000,
+  club_youth: 20000,
+  eu_real_madrid: 5000000,
+  eu_liverpool: 4000000,
+  eu_barcelona: 3200000,
+};
+
+const REAL_CLUB_CAPTAIN_NAMES: Record<string, string> = {
+  club_ahly: 'محمد الشناوي',
+  club_zamalek: 'عمر جابر',
+  club_pyramids: 'أحمد الشناوي',
+  club_masry: 'باهر المحمدي',
+  club_ismaily: 'عماد حمدي',
+  club_smouha: 'الهاني سليمان',
+  club_enppi: 'علي فوزي',
+  club_ceramica: 'محمد بسام',
+  club_ittihad: 'المهدي سليمان',
+  club_bank: 'محمد أبو جبل',
+  club_talaea: 'محمد شعبان',
+  eu_real_madrid: 'كارفاخال',
+  eu_liverpool: 'فان دايك',
+  eu_barcelona: 'تير شتيغن',
+};
+
+const COACH_SIGNING_POOL_BY_TIER: Record<'rich' | 'mid' | 'poor', Array<{ nameAr: string; role: PlayerRole; ovr: number; price: number }>> = {
+  rich: [
+    { nameAr: 'أحمد فتوح', role: 'LB', ovr: 80, price: 220000 },
+    { nameAr: 'عمر مرموش', role: 'ST', ovr: 84, price: 320000 },
+    { nameAr: 'حمدي فتحي', role: 'CDM', ovr: 81, price: 240000 },
+    { nameAr: 'محمد عبد المنعم', role: 'RCB', ovr: 82, price: 260000 },
+    { nameAr: 'مصطفى محمد', role: 'ST', ovr: 82, price: 280000 },
+    { nameAr: 'إبراهيم عادل', role: 'LW', ovr: 80, price: 250000 },
+    { nameAr: 'محمد النني', role: 'LCM', ovr: 79, price: 190000 },
+    { nameAr: 'محمود حسن تريزيجيه', role: 'RW', ovr: 81, price: 260000 },
+  ],
+  mid: [
+    { nameAr: 'علي جبر', role: 'RCB', ovr: 74, price: 90000 },
+    { nameAr: 'طارق حامد', role: 'CDM', ovr: 76, price: 110000 },
+    { nameAr: 'أحمد رفعت', role: 'LW', ovr: 74, price: 95000 },
+    { nameAr: 'حسام حسن مهاجم', role: 'ST', ovr: 73, price: 85000 },
+    { nameAr: 'محمد شريف', role: 'ST', ovr: 76, price: 120000 },
+    { nameAr: 'كريم فؤاد', role: 'RB', ovr: 74, price: 80000 },
+    { nameAr: 'أكرم توفيق', role: 'CDM', ovr: 76, price: 115000 },
+  ],
+  poor: [
+    { nameAr: 'يوسف عبد الله', role: 'ST', ovr: 61, price: 15000 },
+    { nameAr: 'زياد طارق', role: 'RW', ovr: 62, price: 18000 },
+    { nameAr: 'أحمد ممدوح', role: 'RCB', ovr: 60, price: 12000 },
+    { nameAr: 'سيف مجدي', role: 'LCM', ovr: 61, price: 14000 },
+    { nameAr: 'خالد سامي', role: 'GK', ovr: 60, price: 12000 },
+    { nameAr: 'عمر خالد', role: 'LB', ovr: 61, price: 15000 },
+  ],
+};
+
+function getTargetAvgForClub(clubId: string): number {
+  const seed = EGYPTIAN_CLUBS_SEED.find((c) => c.id === clubId) ?? EUROPE_CLUBS_SEED.find((c) => c.id === clubId);
+  return seed?.ovr ?? 55;
+}
+
+export function buildClubSquadPlayers(clubId: string): ClubSquadPlayer[] {
+  const roster = CLUB_REAL_ROSTERS[clubId] ?? DEFAULT_YOUTH_ROSTER;
+  const targetAvg = getTargetAvgForClub(clubId);
+  const captainName = REAL_CLUB_CAPTAIN_NAMES[clubId] ?? roster[0]?.nameAr;
+  const slice = roster.slice(0, 16);
+  // Realistic individual OVR distribution around club average (starters stronger, bench slightly lower)
+  const offsets = [7, 4, 3, 2, 1, 0, -1, -2, -3, -4, -5, -4, -5, -6, -6, -7];
+  return slice.map((p, idx) => {
+    const rawOvr = targetAvg + (offsets[idx] ?? -4);
+    const clampedOvr = clubId === 'club_youth' ? Math.max(50, Math.min(60, rawOvr)) : Math.max(50, Math.min(93, rawOvr));
+    return {
+      id: `${clubId}_p_${idx}`,
+      nameAr: p.nameAr,
+      number: p.number,
+      role: p.role,
+      ovr: clampedOvr,
+      isCaptain: p.nameAr === captainName || (idx === 0 && !captainName),
+    };
+  });
+}
+
+export function buildInitialClubSquadMap(): Record<string, ClubSquadPlayer[]> {
+  const map: Record<string, ClubSquadPlayer[]> = {};
+  for (const c of [...EGYPTIAN_CLUBS_SEED, ...EUROPE_CLUBS_SEED]) {
+    map[c.id] = buildClubSquadPlayers(c.id);
+  }
+  return map;
+}
+
+export function computeClubRating(career: CareerState, clubId: string): number {
+  const squad = career.clubSquadPlayers?.[clubId] ?? buildClubSquadPlayers(clubId);
+  if (squad.length === 0) return getTargetAvgForClub(clubId);
+  const starters = squad.slice(0, 11);
+  const userOvr = getUserOvr(career);
+  let sum = 0;
+  if (clubId === career.currentClubId) {
+    // Replace lowest-rated starter slot with the user's real OVR so user growth boosts club rating!
+    const sorted = [...starters].sort((a, b) => a.ovr - b.ovr);
+    for (let i = 0; i < sorted.length; i++) {
+      sum += i === 0 ? userOvr : sorted[i].ovr;
+    }
+  } else {
+    for (const p of starters) sum += p.ovr;
+  }
+  return Math.round(sum / starters.length);
+}
+
+export function getClubRatingDelta(career: CareerState): { rating: number; delta: number } {
+  const rating = computeClubRating(career, career.currentClubId);
+  const prev = career.previousUserClubRating ?? rating;
+  return { rating, delta: rating - prev };
+}
+
+export function getClubCaptain(
+  clubId: string,
+  career?: CareerState
+): { nameAr: string; number: number; role: PlayerRole; ovr: number } {
+  const squad = career?.clubSquadPlayers?.[clubId] ?? buildClubSquadPlayers(clubId);
+  const cap = squad.find((p) => p.isCaptain) ?? squad[0];
+  if (cap) {
+    return {
+      nameAr: cap.nameAr,
+      number: cap.number,
+      role: cap.role,
+      ovr: cap.ovr,
+    };
+  }
+  return { nameAr: 'الكابتن', number: 1, role: 'GK', ovr: getTargetAvgForClub(clubId) };
+}
+
+export function isCoachTransferWindowOpen(round: number): { open: boolean; labelAr: string } {
+  if (round === 1 || round >= 32) return { open: true, labelAr: 'سوق الانتقالات الصيفية (يوليو)' };
+  if (round >= 15 && round <= 18) return { open: true, labelAr: 'سوق الانتقالات الشتوية (يناير)' };
+  return { open: false, labelAr: '' };
+}
+
+export function runCoachTransferWindow(career: CareerState, round: number): CareerState {
+  const win = isCoachTransferWindowOpen(round);
+  if (!win.open || career.lastCoachWindowRound === round) return career;
+
+  const budgets: Record<string, number> = { ...DEFAULT_CLUB_BUDGETS, ...(career.clubBudgets ?? {}) };
+  const squads: Record<string, ClubSquadPlayer[]> = {
+    ...buildInitialClubSquadMap(),
+    ...(career.clubSquadPlayers ?? {}),
+  };
+  const logs: string[] = [...(career.clubTransfersLog ?? [])];
+  const newArticles: NewsArticle[] = [];
+
+  const clubsToProcess = [
+    career.currentClubId,
+    'club_ahly',
+    'club_zamalek',
+    'club_pyramids',
+    'club_ismaily',
+    'club_masry',
+    'club_smouha',
+    'club_enppi',
+  ];
+  const seen = new Set<string>();
+  const roleLabelAr: Record<string, string> = {
+    GK: 'حارس مرمى',
+    RB: 'ظهير أيمن',
+    LB: 'ظهير أيسر',
+    RCB: 'مدافع',
+    LCB: 'مدافع',
+    CDM: 'وسط دفاعي',
+    LCM: 'وسط ملعب',
+    RCM: 'صانع ألعاب',
+    RW: 'جناح أيمن',
+    LW: 'جناح أيسر',
+    ST: 'مهاجم',
+  };
+
+  for (const clubId of clubsToProcess) {
+    if (seen.has(clubId)) continue;
+    seen.add(clubId);
+    const club = career.clubs.find((c) => c.id === clubId);
+    if (!club) continue;
+    let budget = budgets[clubId] ?? 50000;
+    const squad = [...(squads[clubId] ?? buildClubSquadPlayers(clubId))];
+    const tier: 'rich' | 'mid' | 'poor' =
+      budget >= 250000 ? 'rich' : budget >= 75000 ? 'mid' : 'poor';
+    const pool = COACH_SIGNING_POOL_BY_TIER[tier];
+
+    let buys = 0;
+    while (buys < 2) {
+      const weakestIdx = squad
+        .slice(0, 11)
+        .reduce((minI, p, idx, arr) => (p.ovr < arr[minI].ovr ? idx : minI), 0);
+      const weakest = squad[weakestIdx];
+      if (!weakest) break;
+      const affordable = pool.filter(
+        (cand) => cand.price <= budget && cand.ovr > weakest.ovr && !squad.some((s) => s.nameAr === cand.nameAr)
+      );
+      const choice = affordable.find((c) => c.role === weakest.role) ?? affordable[0];
+      if (!choice) break;
+
+      budget -= choice.price;
+      const boughtPlayer: ClubSquadPlayer = {
+        id: `${clubId}_buy_${round}_${buys}_${Date.now()}`,
+        nameAr: choice.nameAr,
+        number: weakest.number,
+        role: choice.role,
+        ovr: choice.ovr,
+        isBought: true,
+      };
+      squad[weakestIdx] = boughtPlayer;
+      squad.push({ ...weakest, id: `${weakest.id}_bench` });
+
+      const msg = `${club.shortAr} اشترى ${roleLabelAr[choice.role] ?? 'لاعب'} جديد (${choice.nameAr} - OVR ${choice.ovr})!`;
+      logs.unshift(msg);
+      newArticles.unshift({
+        id: `news_coach_${clubId}_${round}_${buys}_${Date.now()}`,
+        dateLabel: win.labelAr,
+        headlineAr: msg,
+        headlineEn: `${club.nameEn} signed ${choice.nameAr} (${choice.ovr} OVR)`,
+        bodyAr: `دعّم مدرب ${club.nameAr} صفوف الفريق بصفقة من خزينة النادي لتقوية أضعف مركز خلال ${win.labelAr}.`,
+        bodyEn: `AI coach strengthened the squad using club budget during the transfer window.`,
+        tag: 'transfer',
+      });
+      buys += 1;
+    }
+
+    budgets[clubId] = budget;
+    squads[clubId] = squad;
+  }
+
+  const nextClubs = career.clubs.map((c) => ({
+    ...c,
+    ovr: computeClubRating({ ...career, clubSquadPlayers: squads }, c.id),
+  }));
+
+  return {
+    ...career,
+    clubBudgets: budgets,
+    clubSquadPlayers: squads,
+    clubTransfersLog: logs.slice(0, 12),
+    lastCoachWindowRound: round,
+    clubs: nextClubs,
+    newsHistory: [...newArticles.slice(0, 3), ...career.newsHistory].slice(0, 10),
+  };
+}
 
 export const NATIONAL_TEAM_OPPONENTS: Record<Exclude<NationalTournament, 'none' | 'completed'>, Array<{ nameAr: string; ovr: number }>> = {
   afcon: [
@@ -858,7 +1455,7 @@ export function getUserOvr(career: CareerState): number {
 }
 
 export function getUserFullAttributes(career: CareerState): PlayerAttributes {
-  return computePlayerAttributes(
+  const base = computePlayerAttributes(
     career.player,
     career.skillLevels,
     career.equippedBootId,
@@ -868,6 +1465,21 @@ export function getUserFullAttributes(career: CareerState): PlayerAttributes {
     career.equippedKitId,
     career.bonusOvrPoints ?? 0
   );
+  const up = career.powerUpgrades ?? { pac: 0, sho: 0, pas: 0, dri: 0, def: 0, phy: 0 };
+  const lvlBonus = Math.min(49, Math.floor((career.matchesPlayed ?? 0) / 10));
+  const boost = career.specialBoostNextMatch;
+  const b = (k: 'pac' | 'sho' | 'pas' | 'dri' | 'def' | 'phy') =>
+    boost && boost.stat === k ? boost.amount : 0;
+
+  const pac = Math.min(99, base.pac + up.pac + b('pac'));
+  const sho = Math.min(99, base.sho + up.sho + b('sho'));
+  const pas = Math.min(99, base.pas + up.pas + b('pas'));
+  const dri = Math.min(99, base.dri + up.dri + b('dri'));
+  const def = Math.min(99, base.def + up.def + b('def'));
+  const phy = Math.min(99, Math.max(40, Math.round(pac * 0.35 + def * 0.35 + base.ovr * 0.3) + up.phy + b('phy')));
+  const upAvg = Math.floor((up.pac + up.sho + up.pas + up.dri + up.def + up.phy) / 6);
+  const ovr = Math.min(99, base.ovr + upAvg + Math.floor(lvlBonus * 0.5));
+  return { ...base, pac, sho, pas, dri, def, phy, ovr };
 }
 
 export function getTransferWindowStatus(currentRound: number): { isOpen: boolean; windowType: 'january' | 'july' | 'closed'; labelAr: string } {
@@ -1195,14 +1807,14 @@ export const DEFAULT_PLAYER: CreatedPlayer = {
   nationalityCode: 'EG',
   nationalityAr: 'مصر',
   nationalityEn: 'Egypt',
-  age: 18,
+  age: 17,
   preferredFoot: 'right',
   position: 'FW',
   skinTone: '#c68b59',
   hairStyle: 'short',
   hairColor: '#181513',
   heightCm: 178,
-  jerseyNumber: 10,
+  jerseyNumber: 30,
 };
 
 const DEFAULT_STORE_BUFFS: StoreTrainingBuffs = {
@@ -1256,7 +1868,7 @@ export function createInitialCareerState(): CareerState {
     season: 1,
     leagueMatchesInSeason: 0,
     pendingSeasonEnd: null,
-    currentClubId: 'club_youth',
+    currentClubId: 'club_kahraba',
     isEuropeanLeague: false,
     currentRound: 1,
     matchesPlayed: 0,
@@ -1272,6 +1884,13 @@ export function createInitialCareerState(): CareerState {
     isTired: false,
     injuredMatchesLeft: 0,
     benchedMatchesLeft: 0,
+    fitnessPct: 85,
+    injuryNameAr: null,
+    injurySeverity: 'none',
+    lastMatchRating: 7.2,
+    consecutiveBenchMatches: 0,
+    onlinePoints: 0,
+    onlineRankTier: 'bronze',
     fameTier: 'unknown',
     followersCount: 0,
     fansLove: 55,
@@ -1345,6 +1964,17 @@ export function createInitialCareerState(): CareerState {
     pendingClubOffer: null,
     matchesSinceLastOffer: 0,
     clubOfferOrderTier: 'medium',
+    marketValueEur: 500000,
+    marketValueHistory: [500000],
+    lastMarketValueDelta: 0,
+    powerPoints: 0,
+    powerUpgrades: { pac: 0, sho: 0, pas: 0, dri: 0, def: 0, phy: 0 },
+    starProgress: 0,
+    previousStars: 2,
+    starCelebrationPending: null,
+    matchesWithoutGoal: 0,
+    specialBoostNextMatch: null,
+    pendingMotm: null,
     formation: '4-3-3',
     cameraMode: 'fifa',
     muted: false,
@@ -1361,6 +1991,11 @@ export function createInitialCareerState(): CareerState {
     skillLevels: { speed: 0, shot: 0, dribble: 0 },
     squad: buildStarterSquad(DEFAULT_PLAYER),
     clubs,
+    clubBudgets: { ...DEFAULT_CLUB_BUDGETS },
+    clubSquadPlayers: buildInitialClubSquadMap(),
+    clubTransfersLog: [],
+    previousUserClubRating: 55,
+    lastCoachWindowRound: 0,
     fixtures: generateFixtures(clubs),
     scorers: buildInitialScorers(),
     tasks: buildInitialTasks(),
@@ -1390,8 +2025,17 @@ export function loadCareerState(): CareerState {
       cafChampions: parsed.cafChampions?.groupTeams?.length ? parsed.cafChampions : fresh.cafChampions,
       clubWorldCup: parsed.clubWorldCup?.groupTeams?.length ? parsed.clubWorldCup : fresh.clubWorldCup,
       onlineRecord: { ...fresh.onlineRecord, ...(parsed.onlineRecord ?? {}) },
-      clubs: Array.isArray(parsed.clubs) && parsed.clubs.length === 18 ? parsed.clubs : fresh.clubs,
-      fixtures: Array.isArray(parsed.fixtures) && parsed.fixtures.length >= 153 ? parsed.fixtures : generateFixtures(fresh.clubs),
+      clubs: Array.isArray(parsed.clubs) && parsed.clubs.length === 21 ? parsed.clubs : fresh.clubs,
+      currentClubId:
+        parsed.currentClubId && fresh.clubs.some((c) => c.id === parsed.currentClubId)
+          ? parsed.currentClubId
+          : 'club_kahraba',
+      clubBudgets: { ...DEFAULT_CLUB_BUDGETS, ...(parsed.clubBudgets ?? {}) },
+      clubSquadPlayers: parsed.clubSquadPlayers && Object.keys(parsed.clubSquadPlayers).length >= 21 ? parsed.clubSquadPlayers : buildInitialClubSquadMap(),
+      clubTransfersLog: Array.isArray(parsed.clubTransfersLog) ? parsed.clubTransfersLog : [],
+      previousUserClubRating: parsed.previousUserClubRating ?? fresh.previousUserClubRating,
+      lastCoachWindowRound: parsed.lastCoachWindowRound ?? 0,
+      fixtures: Array.isArray(parsed.fixtures) && parsed.fixtures.length >= 210 ? parsed.fixtures : generateFixtures(fresh.clubs),
       tasks: Array.isArray(parsed.tasks) && parsed.tasks.length > 0 ? parsed.tasks : fresh.tasks,
       squad: Array.isArray(parsed.squad) && parsed.squad.length > 0 ? parsed.squad : fresh.squad,
       scorers: Array.isArray(parsed.scorers) && parsed.scorers.length > 0 ? parsed.scorers : fresh.scorers,
@@ -1425,13 +2069,23 @@ export function syncSquadUserStats(state: CareerState): CareerState {
   };
 }
 
-export function finalizeCreatedPlayer(prev: CareerState, created: CreatedPlayer): CareerState {
+export function finalizeCreatedPlayer(
+  prev: CareerState,
+  created: CreatedPlayer,
+  startingClubId?: string
+): CareerState {
   const cleanedName = created.name.trim() || (prev.language === 'ar' ? 'نجم مصر' : 'Egypt Star');
   const nextPlayer: CreatedPlayer = { ...created, name: cleanedName };
+  const allowedStarterIds = ['club_kahraba', 'club_wadi_degla', 'club_mahalla'];
+  const chosenClubId =
+    startingClubId && allowedStarterIds.includes(startingClubId) && prev.clubs.some((c) => c.id === startingClubId)
+      ? startingClubId
+      : 'club_kahraba';
   const next = syncSquadUserStats({
     ...prev,
     hasCreatedPlayer: true,
-    player: nextPlayer,
+    player: { ...nextPlayer, age: nextPlayer.age || 17, jerseyNumber: nextPlayer.jerseyNumber || 30 },
+    currentClubId: chosenClubId,
   });
   saveCareerState(next);
   return next;
@@ -2753,9 +3407,14 @@ export function recordCareerMatchResult(
 
   if (mode === 'online') {
     const onlineCoins = won ? 250 : draw ? 100 : 50;
+    const prevOnlinePts = prev.onlinePoints ?? 0;
+    const nextOnlinePts = Math.max(0, prevOnlinePts + (won ? 30 : lost ? -20 : 5));
+    const nextOnlineRank = getOnlineRankInfo(nextOnlinePts).tier;
     const next: CareerState = {
       ...prev,
       coins: prev.coins + onlineCoins,
+      onlinePoints: nextOnlinePts,
+      onlineRankTier: nextOnlineRank,
       onlineRecord: {
         played: prev.onlineRecord.played + 1,
         won: prev.onlineRecord.won + (won ? 1 : 0),
@@ -2858,18 +3517,43 @@ export function recordCareerMatchResult(
     vitaminMatchesLeft: Math.max(0, prev.storeBuffs.vitaminMatchesLeft - 1),
   };
 
-  // Fatigue & Injury check (Respects Vitamin immunity!)
+  // Fatigue, Natural Fitness (+1 per match played) & Real 5% Injury Chance (1-10 matches!)
   let nextConsecutive = prev.consecutiveMatchesPlayed + 1;
   let nextTired = prev.isTired;
   let nextInjuredLeft = Math.max(0, prev.injuredMatchesLeft - 1);
+  let nextInjuryNameAr: string | null = nextInjuredLeft > 0 ? (prev.injuryNameAr ?? 'شد عضلي') : null;
+  let nextInjurySeverity: 'none' | 'light' | 'medium' | 'severe' = nextInjuredLeft > 0 ? (prev.injurySeverity ?? 'light') : 'none';
+  let nextFitnessPct = Math.min(100, Math.max(30, (prev.fitnessPct ?? 85) + 1));
   const vitaminProtects = prev.storeBuffs.vitaminMatchesLeft > 0;
-  if (prev.isTired && !vitaminProtects) {
-    nextInjuredLeft = 2;
+  const playedAsInjuredBench = prev.injuredMatchesLeft > 0;
+
+  if (!playedAsInjuredBench && !vitaminProtects && Math.random() < 0.05) {
+    const roll = Math.random();
+    if (roll < 0.6) {
+      nextInjuredLeft = 1;
+      nextInjuryNameAr = 'شد عضلي';
+      nextInjurySeverity = 'light';
+    } else if (roll < 0.9) {
+      nextInjuredLeft = 3;
+      nextInjuryNameAr = 'التواء كاحل';
+      nextInjurySeverity = 'medium';
+    } else {
+      nextInjuredLeft = 10;
+      nextInjuryNameAr = 'قطع في الأربطة';
+      nextInjurySeverity = 'severe';
+    }
     nextTired = false;
     nextConsecutive = 0;
   } else if (nextConsecutive >= 5 && !vitaminProtects) {
     nextTired = true;
+    nextFitnessPct = Math.max(45, nextFitnessPct - 6);
   }
+  const nextConsecutiveBench = playedAsInjuredBench ? (prev.consecutiveBenchMatches ?? 0) + 1 : 0;
+  if (nextConsecutiveBench >= 3) {
+    nextFitnessPct = Math.max(35, nextFitnessPct - 5);
+  }
+  const nextOnlinePts = prev.onlinePoints ?? 0;
+  const nextOnlineRank = getOnlineRankInfo(nextOnlinePts).tier;
 
   // Youth Academy weekly generation (every 3 matches)
   const nextInfra = { ...prev.clubInfra };
@@ -2925,17 +3609,63 @@ export function recordCareerMatchResult(
 
   let nextMatchesSinceOffer = (prev.matchesSinceLastOffer ?? 0) + 1;
   let nextClubOffer = prev.pendingClubOffer;
-  if (nextMatchesSinceOffer >= 3 && !nextClubOffer) {
-    nextClubOffer = generateClubOffer(prev);
-    nextMatchesSinceOffer = 0;
-  }
-
   let forceSuperstar = false;
   let newPendingBallonDor: BallonDorSummary | null = prev.pendingBallonDor;
   const nextSeasonGoals = prev.seasonGoals + userGoals;
   const nextSeasonAssists = prev.seasonAssists + userAssists;
   const nextSeasonRatingSum = prev.seasonRatingSum + userRating;
   const nextSeasonMatches = prev.seasonMatchesCount + 1;
+  const careerStarsNow = getPlayerStars(getUserOvr(prev));
+
+  const buildDirectClubOffer = (targetId: string, dailySalary: number, labelAr: string): ActiveClubOffer | null => {
+    const club = prev.clubs.find((c) => c.id === targetId);
+    if (!club) return null;
+    const sorted = getSortedStandings(prev.clubs);
+    const rank = sorted.findIndex((c) => c.id === club.id) + 1;
+    return {
+      id: `club_offer_milestone_${targetId}_${Date.now()}`,
+      clubId: club.id,
+      clubNameAr: club.nameAr,
+      clubNameEn: club.nameEn,
+      shortAr: club.shortAr,
+      ovr: club.ovr,
+      rank,
+      stadiumNameAr: club.stadiumAr,
+      kit: club.kit,
+      dailySalary,
+      monthlySalary: dailySalary * 30,
+      playsInAfrica: rank <= 2 || targetId === 'club_ahly' || targetId === 'club_zamalek' || targetId === 'club_pyramids',
+      rankDescriptionAr: labelAr,
+      orderTier: targetId === 'club_ahly' ? 'giants' : 'pyramids',
+    };
+  };
+
+  if (!nextClubOffer && nextSeasonGoals >= 20 && careerStarsNow >= 5 && prev.currentClubId !== 'club_ahly') {
+    nextClubOffer = buildDirectClubOffer(
+      'club_ahly',
+      1500,
+      'عرض الحلم من النادي الأهلي! وصلت إلى ٢٠ هدف و٥ نجوم!'
+    );
+    nextMatchesSinceOffer = 0;
+  } else if (
+    !nextClubOffer &&
+    nextSeasonGoals >= 10 &&
+    careerStarsNow >= 4 &&
+    prev.currentClubId !== 'club_ahly' &&
+    prev.currentClubId !== 'club_zamalek' &&
+    prev.currentClubId !== 'club_pyramids'
+  ) {
+    const targetBig = Math.random() > 0.5 ? 'club_zamalek' : 'club_pyramids';
+    nextClubOffer = buildDirectClubOffer(
+      targetBig,
+      850,
+      `عرض انتقال كبير من ${targetBig === 'club_zamalek' ? 'الزمالك' : 'بيراميدز'} بعد تألقك (+١٠ أهداف و٤ نجوم)!`
+    );
+    nextMatchesSinceOffer = 0;
+  } else if (nextMatchesSinceOffer >= 3 && !nextClubOffer) {
+    nextClubOffer = generateClubOffer(prev);
+    nextMatchesSinceOffer = 0;
+  }
 
   const oppNameAr = extraSummary?.opponentNameOverride ?? oppClub?.nameAr ?? prev.egyptCup.nextOpponentNameAr ?? 'الخصم';
 
@@ -3300,6 +4030,13 @@ export function recordCareerMatchResult(
     consecutiveMatchesPlayed: nextConsecutive,
     isTired: nextTired,
     injuredMatchesLeft: nextInjuredLeft,
+    injuryNameAr: nextInjuryNameAr,
+    injurySeverity: nextInjurySeverity,
+    fitnessPct: nextFitnessPct,
+    lastMatchRating: userRating,
+    consecutiveBenchMatches: nextConsecutiveBench,
+    onlinePoints: nextOnlinePts,
+    onlineRankTier: nextOnlineRank,
     benchedMatchesLeft: nextBenchedLeft,
     fameTier,
     followersCount: followers,
@@ -3397,6 +4134,96 @@ export function recordCareerMatchResult(
     nextDraftState.offerSelfPendingClubId = null;
   }
 
-  saveCareerState(nextDraftState);
-  return nextDraftState;
+  // Recalculate true club ratings from squad OVRs (user growth raises their club rating!)
+  const prevClubRating = computeClubRating(prev, prev.currentClubId);
+  let finalState: CareerState = {
+    ...nextDraftState,
+    previousUserClubRating: prevClubRating,
+    clubs: nextDraftState.clubs.map((c) => ({
+      ...c,
+      ovr: computeClubRating(nextDraftState, c.id),
+    })),
+  };
+
+  // Run AI Coach transfer window automatically in January / July transfer windows
+  finalState = runCoachTransferWindow(finalState, finalState.currentRound);
+
+  // Market Value (€), Stars, Power Points, Special Boost & Man of the Match Scene!
+  const prevValue = prev.marketValueEur ?? 500000;
+  const userIsMotm =
+    extraSummary?.motmIsUser !== undefined
+      ? extraSummary.motmIsUser
+      : userGoals >= 2 || (userGoals >= 1 && won && userRating >= 8.2);
+  let valueDelta = 0;
+  if (won) valueDelta += 50000;
+  if (lost) valueDelta -= 20000;
+  valueDelta += userGoals * 100000;
+  valueDelta += userAssists * 50000;
+  if ((extraSummary?.redCardsUser ?? 0) > 0) valueDelta -= 100000;
+  if (userIsMotm) valueDelta += 200000;
+  const prevNoGoal = prev.matchesWithoutGoal ?? 0;
+  const nextNoGoal = userGoals > 0 ? 0 : prevNoGoal + 1;
+  if (nextNoGoal > 0 && nextNoGoal % 5 === 0) valueDelta -= 50000;
+  if (nextLeaguesWon > prev.leaguesWon) valueDelta += 1000000;
+
+  const nextValue = Math.max(100000, prevValue + valueDelta);
+  const nextValueHistory = [...(prev.marketValueHistory ?? [prevValue]), nextValue].slice(-12);
+
+  const earnedPowerPts = userIsMotm ? 2 : userRating >= 6.8 || won || userGoals > 0 ? 1 : 0;
+  const nextMatchesCount = finalState.matchesPlayed;
+  const nextSpecialBoost =
+    nextMatchesCount > 0 && nextMatchesCount % 5 === 0
+      ? {
+          labelAr: nextMatchesCount % 10 === 0 ? 'حذاء ذهبي (+3 تسديد)' : 'تدريب خاص (+3 سرعة)',
+          stat: (nextMatchesCount % 10 === 0 ? 'sho' : 'pac') as 'sho' | 'pac',
+          amount: 3,
+        }
+      : null;
+
+  const prevOvrForStars = getUserOvr(prev);
+  const newOvrForStars = getUserOvr(finalState);
+  const prevStars = prev.previousStars ?? getPlayerStars(prevOvrForStars);
+  const newStars = getPlayerStars(newOvrForStars);
+
+  const sponsorLabel = prev.activeSponsor?.nameAr ?? 'PEPSI';
+  const motmName = extraSummary?.motmNameAr ?? (userIsMotm ? (prev.player.name || 'نجم مصر') : 'نجم المنافس');
+  const motmClubId = userIsMotm ? prev.currentClubId : opponentClubId;
+  const motmClubName =
+    extraSummary?.motmClubNameAr ??
+    (userIsMotm ? (myClub?.nameAr ?? 'فريقك') : oppNameAr);
+
+  finalState = {
+    ...finalState,
+    marketValueEur: nextValue,
+    marketValueHistory: nextValueHistory,
+    lastMarketValueDelta: valueDelta,
+    powerPoints: (prev.powerPoints ?? 0) + earnedPowerPts,
+    powerUpgrades: prev.powerUpgrades ?? { pac: 0, sho: 0, pas: 0, dri: 0, def: 0, phy: 0 },
+    starProgress: (prev.starProgress ?? 0) + (userIsMotm ? 1 : 0),
+    previousStars: newStars,
+    starCelebrationPending: newStars > prevStars ? newStars : prev.starCelebrationPending,
+    matchesWithoutGoal: nextNoGoal,
+    specialBoostNextMatch: nextSpecialBoost,
+    pendingMotm: {
+      nameAr: motmName,
+      clubNameAr: motmClubName,
+      clubId: motmClubId,
+      playerNumber: extraSummary?.motmPlayerNumber ?? (userIsMotm ? prev.player.jerseyNumber : 10),
+      isUser: userIsMotm,
+      goals: extraSummary?.motmGoals ?? userGoals,
+      assists: extraSummary?.motmAssists ?? userAssists,
+      rating: extraSummary?.motmRating ?? Math.round(userRating * 10) / 10,
+      points: extraSummary?.motmPoints ?? userGoals * 10 + userAssists * 7,
+      sponsorName: sponsorLabel.toUpperCase(),
+      valueDeltaEur: valueDelta,
+      powerPointsEarned: earnedPowerPts,
+      coinsEarned: userIsMotm ? 500 : 0,
+      starGain: userIsMotm ? 1 : 0,
+      upgradedHint: nextSpecialBoost?.labelAr,
+    },
+    coins: finalState.coins + (userIsMotm ? 500 : 0),
+  };
+
+  saveCareerState(finalState);
+  return finalState;
 }

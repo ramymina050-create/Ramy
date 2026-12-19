@@ -50,20 +50,27 @@ function createScannedGrassTextures(maxAnisotropy: number) {
   bumpCanvas.height = height;
   const bCtx = bumpCanvas.getContext('2d')!;
 
-  // 10 crisp alternating bright green & rich green stripes across 68m width (each 6.8m)
+  // 10 crisp alternating dark green / light green longitudinal stripes across the 105m pitch
   const stripeCount = 10;
-  const stripePxH = height / stripeCount;
+  const stripePxW = width / stripeCount;
 
   for (let i = 0; i < stripeCount; i++) {
     const isLight = i % 2 === 0;
-    // Bright, slightly greener authentic FIFA stadium green (fresh, vibrant, not yellow, not dark)
-    ctx.fillStyle = isLight ? '#3fb834' : '#2d9c25';
-    ctx.fillRect(0, i * stripePxH, width, stripePxH + 1);
+    ctx.fillStyle = isLight ? '#3eb33a' : '#2c8f29';
+    ctx.fillRect(i * stripePxW, 0, stripePxW + 1, height);
 
-    // Mowing direction subtle sheen difference
-    rCtx.fillStyle = isLight ? '#c2c2c2' : '#d8d8d8';
-    rCtx.fillRect(0, i * stripePxH, width, stripePxH + 1);
+    // Mowing direction subtle sheen difference (sunlight/floodlight reflection)
+    rCtx.fillStyle = isLight ? '#bdbdbd' : '#dcdcdc';
+    rCtx.fillRect(i * stripePxW, 0, stripePxW + 1, height);
   }
+
+  // Subtle sunlight / floodlight specular sheen across midfield
+  const sheenGrad = ctx.createRadialGradient(width * 0.5, height * 0.45, 40, width * 0.5, height * 0.5, width * 0.55);
+  sheenGrad.addColorStop(0, 'rgba(255,255,230,0.09)');
+  sheenGrad.addColorStop(0.55, 'rgba(255,255,255,0.02)');
+  sheenGrad.addColorStop(1, 'rgba(0,20,0,0.08)');
+  ctx.fillStyle = sheenGrad;
+  ctx.fillRect(0, 0, width, height);
 
   // Micro grass blade scanning detail (visible close up, smooth & clean from broadcast)
   const imgData = ctx.getImageData(0, 0, width, height);
@@ -77,19 +84,19 @@ function createScannedGrassTextures(maxAnisotropy: number) {
   };
 
   for (let y = 0; y < height; y++) {
-    const stripeIdx = Math.floor((y / height) * stripeCount);
-    const isLight = stripeIdx % 2 === 0;
     for (let x = 0; x < width; x++) {
+      const stripeIdx = Math.floor((x / width) * stripeCount);
+      const isLight = stripeIdx % 2 === 0;
       const idx = (y * width + x) * 4;
       const n1 = rand();
-      const n2 = Math.sin(x * 0.55 + y * 0.23) * 0.5 + 0.5;
-      const bladeShade = (n1 - 0.5) * 14 + (n2 - 0.5) * 6;
+      const n2 = Math.sin(x * 0.6 + y * 0.28) * 0.5 + 0.5;
+      const bladeShade = (n1 - 0.5) * 16 + (n2 - 0.5) * 7;
 
       data[idx] = Math.min(255, Math.max(0, data[idx] + bladeShade * 0.55));
       data[idx + 1] = Math.min(255, Math.max(0, data[idx + 1] + bladeShade));
       data[idx + 2] = Math.min(255, Math.max(0, data[idx + 2] + bladeShade * 0.45));
 
-      const bVal = Math.min(255, Math.max(0, 128 + (n1 - 0.5) * 76 + (isLight ? 8 : -8)));
+      const bVal = Math.min(255, Math.max(0, 128 + (n1 - 0.5) * 84 + (isLight ? 10 : -10)));
       bData.data[idx] = bVal;
       bData.data[idx + 1] = bVal;
       bData.data[idx + 2] = bVal;
@@ -98,6 +105,26 @@ function createScannedGrassTextures(maxAnisotropy: number) {
   }
   ctx.putImageData(imgData, 0, 0);
   bCtx.putImageData(bData, 0, 0);
+
+  // Subtle realistic wear: center circle slightly lighter, 6-yard goal areas slightly darker/worn
+  const centerWear = ctx.createRadialGradient(width * 0.5, height * 0.5, 4, width * 0.5, height * 0.5, 62);
+  centerWear.addColorStop(0, 'rgba(195,220,140,0.16)');
+  centerWear.addColorStop(1, 'rgba(195,220,140,0)');
+  ctx.fillStyle = centerWear;
+  ctx.beginPath();
+  ctx.arc(width * 0.5, height * 0.5, 62, 0, Math.PI * 2);
+  ctx.fill();
+
+  for (const gx of [46, width - 46]) {
+    const goalWear = ctx.createRadialGradient(gx, height * 0.5, 6, gx, height * 0.5, 58);
+    goalWear.addColorStop(0, 'rgba(65,55,28,0.28)');
+    goalWear.addColorStop(0.55, 'rgba(42,72,22,0.14)');
+    goalWear.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = goalWear;
+    ctx.beginPath();
+    ctx.arc(gx, height * 0.5, 58, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   const aniso = Math.min(maxAnisotropy, 4);
 
@@ -123,9 +150,9 @@ function createNetTexture(): THREE.CanvasTexture {
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, 128, 128);
-  // 10cm x 10cm thin white rope grid — fully transparent between ropes so 3D crowd shines through!
-  ctx.strokeStyle = 'rgba(248, 250, 252, 0.92)';
-  ctx.lineWidth = 3;
+  // 10cm x 10cm crisp white rope grid — clearly visible from broadcast camera while showing crowd through
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.98)';
+  ctx.lineWidth = 4;
   for (let i = 0; i <= 128; i += 32) {
     ctx.beginPath();
     ctx.moveTo(i, 0);
@@ -499,11 +526,13 @@ export function buildFifaPitch(scene: THREE.Scene, maxAnisotropy: number): Pitch
   const netMat = new THREE.MeshStandardMaterial({
     map: netTex,
     transparent: true,
-    alphaTest: 0.08,
-    opacity: 0.78,
+    alphaTest: 0.05,
+    opacity: 0.92,
     side: THREE.DoubleSide,
     depthWrite: false,
-    roughness: 0.85,
+    roughness: 0.72,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.08,
   });
   disposables.push(postMat, netTex, netMat);
 
@@ -522,7 +551,7 @@ export function buildFifaPitch(scene: THREE.Scene, maxAnisotropy: number): Pitch
     const goalW = 7.32;
     const goalH = 2.44;
     const postR = 0.06; // 12cm diameter round posts
-    const topDepth = 1.0; // Sloped FIFA net: 1.0m at top, 2.05m at ground!
+    const topDepth = 1.5; // Deeper FIFA net: 1.5m at top, 2.05m at ground!
     const botDepth = 2.05;
 
     const postGeo = new THREE.CylinderGeometry(postR, postR, goalH, 16);

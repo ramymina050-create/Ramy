@@ -19,6 +19,7 @@ import {
   PlayerHudLabel,
   PlayerProfile,
   PlayerRuntimeState,
+  PlayerSpecialPose,
   RefereeActionType,
   SubSlideNotification,
   TeamId,
@@ -26,8 +27,8 @@ import {
 } from './types';
 import { PROGRESSION_TIERS } from './careerStore';
 
-const PLAYER_SPEED_SCALE = 0.97;
-const BALL_SPEED_SCALE = 0.97;
+const PLAYER_SPEED_SCALE = 0.80;
+const BALL_SPEED_SCALE = 0.92;
 
 // Pre-allocated math helpers (Zero GC in 60 FPS render loop)
 const _camPos = new THREE.Vector3();
@@ -118,8 +119,26 @@ export class FootballEngine {
   private askSubUsed = false;
   private askSubFeedback: string | null = null;
   private askSubFeedbackTimer = 0;
+  private isBenchWatch = false;
+  private coachStartMinute = 1;
+  private coachDecisionMessage: string | null = null;
+  private subOnBanner: string | null = null;
+  private subOnBannerTimer = 0;
+  private userInjuryAlert: string | null = null;
+  private userSubbedOnApplied = false;
+  private sprintBurstSeconds = 0;
   private activeSubCard: SubSlideNotification | null = null;
   private activeSubCardTimer = 0;
+  private activeSubBanner: { outName: string; inName: string } | null = null;
+  private activeSubBannerTimer = 0;
+  private coachSubSuggestion: { outId: string; outName: string; outNumber: number; outStamina: number } | null = null;
+  private coachSubDismissedIds = new Set<string>();
+  private sprintExhaustedRestTimer = 0;
+  private oppJustPassedTimer = 0;
+  private lastBlueCarrierId: string | null = null;
+  private cornerAimLabel: string | null = null;
+  private redClubOvr = 55;
+  private blueClubOvr = 75;
   private activeCoachTacticCard: string | null = null;
   private activeCoachTacticTimer = 0;
   private lastCoachTacticKey = '';
@@ -129,10 +148,34 @@ export class FootballEngine {
   private lastAssistCandidateId: string | null = null;
   private matchFinishEmitted = false;
   private cornerForceTimer = 0;
+  private fulltimeSeqTimer = 0;
+  private fulltimeStage: 'losing' | 'winning' | 'motm' | 'summary' | null = null;
+  private motmPlayerId: string | null = null;
+  private motmOverlayCache: {
+    nameAr: string;
+    clubNameAr: string;
+    rating: number;
+    goals: number;
+    assists: number;
+    isUser: boolean;
+  } | null = null;
   private miniMapScratch: MiniMapDot[] = [];
   private hudLabelsScratch: PlayerHudLabel[] = [];
   private jumbotronGoalTimer = 0;
   private jumbotronGoalOverlay: { scorerName: string; teamName: string; scoreText: string } | null = null;
+  private highlightReplayTimer = 0;
+  private highlightReplayKind: 'post' | 'save' | 'wide' = 'post';
+  private highlightReplayCooldown = 0;
+  private highlightReplayReturnPhase: MatchPhase = 'playing';
+  private highlightReplaySnapOwnerId: string | null = null;
+  private highlightReplaySnapBall = { x: 0, y: 0.135, z: 0, vx: 0, vy: 0, vz: 0 };
+  private userSavesCount = 0;
+  private userTacklesCount = 0;
+  private userDribblesCount = 0;
+  private blueGoalsByPlayer = new Map<string, number>();
+  private redGoalsByPlayer = new Map<string, number>();
+  private goalMinuteSnap = 1;
+  private goalScorerNameSnap = '';
 
   private phase: MatchPhase = 'prematch';
   private isUserPaused = false;
@@ -281,8 +324,26 @@ export class FootballEngine {
       this.blueTeamName = launchConfig.blueTeamName;
       this.redKitOverride = launchConfig.redKit;
       this.blueKitOverride = launchConfig.blueKit;
+      this.redClubOvr = launchConfig.redClubOvr ?? launchConfig.userOvr ?? 58;
+      this.blueClubOvr = launchConfig.blueClubOvr ?? launchConfig.opponentOvr ?? 75;
       if (launchConfig.initialCameraMode) {
         this.cameraMode = launchConfig.initialCameraMode;
+      }
+      const coachDecision = launchConfig.coachStartDecision ?? 'starter';
+      this.coachDecisionMessage = launchConfig.coachDecisionMessage ?? null;
+      if (coachDecision === 'injured_out') {
+        this.isBenchWatch = true;
+        this.coachStartMinute = 999;
+        this.userInjuryAlert = launchConfig.coachDecisionMessage ?? 'أنت مصاب اليوم — شاهد المباراة من الدكة';
+      } else if (coachDecision === 'bench_80') {
+        this.isBenchWatch = true;
+        this.coachStartMinute = 80;
+      } else if (coachDecision === 'bench_70') {
+        this.isBenchWatch = true;
+        this.coachStartMinute = 70;
+      } else if (coachDecision === 'bench_60') {
+        this.isBenchWatch = true;
+        this.coachStartMinute = 60;
       }
       this.lastEventDetail = `${launchConfig.redTeamName} ضد ${launchConfig.blueTeamName} — جاهزون لضربة البداية`;
     }
@@ -335,10 +396,10 @@ export class FootballEngine {
     this.scene.environment = this.envMapTex;
     pmrem.dispose();
 
-    // Closer FIFA Broadcast TV Camera (FOV 44, 40m high, ~30deg look-down, clear bigger players!)
+    // Closer FIFA Broadcast TV Camera (~32m distance, ~45deg angle, bigger crisp players & clear ball!)
     this.camera = new THREE.PerspectiveCamera(44, w / h, 0.5, 420);
-    _camPos.set(0, 40, 69);
-    _camTarget.set(0, 0, -1.5);
+    _camPos.set(0, 23, 29);
+    _camTarget.set(0, 0, -1);
     this.camera.position.copy(_camPos);
     this.camera.lookAt(_camTarget);
 
@@ -400,10 +461,10 @@ export class FootballEngine {
   }
 
   private createFieldIndicators() {
-    // 1. Small 3D inverted triangle/cone arrow 1m above ball carrier head (Red / Blue)
-    const coneGeo = new THREE.ConeGeometry(0.28, 0.52, 3);
+    // 1. Fixed bright blue inverted triangle (▼) 30cm above whichever player currently holds the ball
+    const coneGeo = new THREE.ConeGeometry(0.26, 0.44, 3);
     coneGeo.rotateX(Math.PI); // Point tip straight downward!
-    this.carrierArrowMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    this.carrierArrowMat = new THREE.MeshBasicMaterial({ color: 0x00bfff });
     this.carrierArrowMesh = new THREE.Mesh(coneGeo, this.carrierArrowMat);
     this.carrierArrowMesh.visible = false;
     this.actorsGroup.add(this.carrierArrowMesh);
@@ -534,6 +595,8 @@ export class FootballEngine {
       }
       this.players.push(state);
       const rig = buildHumanoidRig({ profile: p, roleKind: 'player', castShadow: active });
+      const rigScale = p.role === 'GK' ? 1.28 : 1.22;
+      rig.root.scale.setScalar(rigScale);
       rig.root.visible = true;
       this.actorsGroup.add(rig.root);
       this.playerRigs.set(p.id, rig);
@@ -558,6 +621,8 @@ export class FootballEngine {
       const state = createRuntime(p, active);
       this.players.push(state);
       const rig = buildHumanoidRig({ profile: p, roleKind: 'player', castShadow: active });
+      const rigScale = p.role === 'GK' ? 1.28 : 1.22;
+      rig.root.scale.setScalar(rigScale);
       rig.root.visible = true;
       this.actorsGroup.add(rig.root);
       this.playerRigs.set(p.id, rig);
@@ -1182,8 +1247,42 @@ export class FootballEngine {
         return;
       }
       if (prev && prev.profile.team !== user.profile.team) {
+        const oppFwdX = Math.cos(prev.facingAngle);
+        const oppFwdZ = Math.sin(prev.facingAngle);
+        const fromBehindDot = oppFwdX * (dx / d) + oppFwdZ * (dz / d);
+        if (fromBehindDot > 0.42 || d > 2.25) {
+          // Tackling from behind or late timing -> foul + yellow card!
+          this.fouls += 1;
+          user.yellowCards += 1;
+          this.yellowCards += 1;
+          this.yellowCardsUser += 1;
+          this.refAction = 'yellow';
+          this.refCardKind = 'yellow';
+          this.refActionTimer = 2.4;
+          prev.limpTimer = 1.6;
+          this.setEvent('بطاقة صفراء!', 'تدخل متأخر من الخلف — خطأ وصفارة حكم', 'yellow');
+          this.beginSetPiece('midfield_foul', prev.profile.team, prev.x, prev.z, prev.profile.id);
+          return;
+        }
         prev.hasBall = false;
         prev.expression = 'angry';
+        this.userTacklesCount += 1;
+        // Clean foot tackle: nudge ball cleanly to nearest teammate if nearby, else control it
+        const nearbyMate = this.players.find(
+          (m) =>
+            m.profile.team === user.profile.team &&
+            m.activeOnPitch &&
+            !m.walkingOffRed &&
+            m.profile.id !== user.profile.id &&
+            m.profile.role !== 'GK' &&
+            Math.hypot(m.x - user.x, m.z - user.z) < 14
+        );
+        if (nearbyMate && Math.random() < 0.45) {
+          this.ball.ownerId = user.profile.id;
+          user.hasBall = true;
+          this.kickPassToTeammate(user, nearbyMate, { leadMeters: 0.7, speed: 14.5, playSound: 0.55 });
+          return;
+        }
       }
       this.ball.ownerId = user.profile.id;
       user.hasBall = true;
@@ -1240,6 +1339,44 @@ export class FootballEngine {
     const cardPenalty = this.yellowCardsUser * 0.35 + this.redCardsUser * 1.8;
     const rawRating = 6.2 + goalContrib + winBonus + Math.max(0, (ctrl?.playedWellScore ?? 0) * 0.25) - cardPenalty;
     const userRating = Math.round(THREE.MathUtils.clamp(rawRating, 4.5, 10.0) * 10) / 10;
+
+    // Fair stats-based Man of the Match calculation
+    const passAcc = this.redMidfieldPasses >= 4 ? 92 : 82;
+    let bestPlayer = ctrl ?? this.players[0];
+    let bestPts = -999;
+    let bestGoals = 0;
+    let bestAssists = 0;
+    for (const p of this.players) {
+      if (!p.activeOnPitch && !p.subbedOut) continue;
+      const isUser = p.profile.id === this.controlledId;
+      const goals = isUser
+        ? this.userGoalsScored
+        : p.profile.team === 'red'
+        ? (this.redGoalsByPlayer.get(p.profile.id) ?? 0)
+        : (this.blueGoalsByPlayer.get(p.profile.id) ?? 0);
+      const assists = isUser ? this.userAssists : 0;
+      const cleanSheet =
+        (p.profile.role === 'GK' || p.profile.role === 'LCB' || p.profile.role === 'RCB' || p.profile.role === 'LB' || p.profile.role === 'RB') &&
+        ((p.profile.team === 'red' && this.blueScore === 0) || (p.profile.team === 'blue' && this.redScore === 0))
+          ? 8
+          : 0;
+      const saves = p.profile.role === 'GK' && p.profile.team === 'red' ? this.userSavesCount * 2 : 0;
+      const tackles = isUser ? this.userTacklesCount : Math.max(0, Math.round(p.playedWellScore * 0.5));
+      const dribbles = isUser ? this.userDribblesCount : 0;
+      const passBonus = p.profile.team === 'red' && passAcc > 90 && p.profile.role !== 'GK' ? 5 : 0;
+      const redPen = p.redCarded ? -10 : 0;
+      const pts = goals * 10 + assists * 7 + cleanSheet + saves + tackles + dribbles + passBonus + redPen;
+      if (pts > bestPts) {
+        bestPts = pts;
+        bestPlayer = p;
+        bestGoals = goals;
+        bestAssists = assists;
+      }
+    }
+
+    const motmIsUser = bestPlayer?.profile.id === this.controlledId;
+    const motmRating = Math.round(THREE.MathUtils.clamp(6.8 + Math.max(0, bestPts) * 0.12, 6.5, 9.9) * 10) / 10;
+
     return {
       redScore: this.redScore,
       blueScore: this.blueScore,
@@ -1251,12 +1388,103 @@ export class FootballEngine {
       yellowCardsUser: this.yellowCardsUser,
       redCardsUser: this.redCardsUser,
       isCleanSheet: this.blueScore === 0,
+      motmNameAr: bestPlayer?.profile.nameAr ?? (ctrl?.profile.nameAr ?? 'نجم الفريق'),
+      motmClubNameAr: bestPlayer?.profile.team === 'blue' ? this.blueTeamName : this.redTeamName,
+      motmIsUser,
+      motmTeam: bestPlayer?.profile.team ?? 'red',
+      motmPlayerNumber: bestPlayer?.profile.number ?? 10,
+      motmGoals: bestGoals,
+      motmAssists: bestAssists,
+      motmRating: motmIsUser ? Math.max(motmRating, userRating) : motmRating,
+      motmPoints: Math.max(0, bestPts),
+      userSaves: this.userSavesCount,
+      userTacklesWon: this.userTacklesCount,
+      userDribblesWon: this.userDribblesCount,
+      userPassAccuracy: passAcc,
     };
   }
 
+  public respondToCoachSubSuggestion(accept: boolean) {
+    const sug = this.coachSubSuggestion;
+    if (!sug) return;
+    this.coachSubSuggestion = null;
+    if (!accept) {
+      this.coachSubDismissedIds.add(sug.outId);
+      this.emitStats(true);
+      return;
+    }
+    const bench = this.players.find(
+      (p) => p.profile.team === 'red' && !p.activeOnPitch && !p.subbedOut && p.profile.role !== 'GK'
+    );
+    if (bench) {
+      this.confirmSubstitutions('red', [{ outId: sug.outId, inId: bench.profile.id }]);
+    } else {
+      this.emitStats(true);
+    }
+  }
+
+  public triggerCrossBall() {
+    matchAudio.unlock();
+    if (this.phase !== 'playing') return;
+    const user = this.players.find((p) => p.profile.id === this.controlledId && p.activeOnPitch);
+    if (!user) return;
+    const dist = Math.hypot(user.x - this.ball.x, user.z - this.ball.z);
+    if (!user.hasBall && dist > 3.8) return;
+    const attackDir = this.getTeamAttackDir(user.profile.team);
+    const targetX = attackDir * (HALF_L - 10.5);
+    const targetZ = THREE.MathUtils.clamp((Math.random() - 0.5) * 6.5, -5.5, 5.5);
+    const dx = targetX - this.ball.x;
+    const dz = targetZ - this.ball.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const clubPow = 0.88 + (this.redClubOvr / 100) * 0.25;
+    const spd = 21.5 * clubPow * BALL_SPEED_SCALE;
+    this.ball.ownerId = null;
+    user.hasBall = false;
+    this.ball.vx = (dx / d) * spd;
+    this.ball.vz = (dz / d) * spd;
+    this.ball.vy = 6.2;
+    this.ball.spinY = Math.sign(this.ball.z || 1) * attackDir * 1.1;
+    this.ball.lastTeamTouch = user.profile.team;
+    this.ball.lastPlayerTouchId = user.profile.id;
+    user.kickTimer = 0.34;
+    user.kickType = 'shoot';
+    user.kickPower = 0.82;
+    matchAudio.playPass(true);
+    this.setEvent('عرضية متقنة!', `${user.profile.nameAr} يرفع كرة عرضية داخل منطقة الجزاء`, 'idle');
+  }
+
+  public triggerClearBall() {
+    matchAudio.unlock();
+    if (this.phase !== 'playing') return;
+    const user = this.players.find((p) => p.profile.id === this.controlledId && p.activeOnPitch);
+    if (!user) return;
+    const dist = Math.hypot(user.x - this.ball.x, user.z - this.ball.z);
+    if (!user.hasBall && dist > 4.2) return;
+    const attackDir = this.getTeamAttackDir(user.profile.team);
+    this.ball.ownerId = null;
+    user.hasBall = false;
+    this.ball.vx = attackDir * 27.5 * BALL_SPEED_SCALE;
+    this.ball.vz = (this.input.moveY || (Math.random() - 0.5) * 0.4) * 10.5;
+    this.ball.vy = 7.4;
+    this.ball.lastTeamTouch = user.profile.team;
+    this.ball.lastPlayerTouchId = user.profile.id;
+    user.kickTimer = 0.34;
+    user.kickType = 'shoot';
+    matchAudio.playShoot(0.85);
+    this.setEvent('تشتيت الكرة!', `${user.profile.nameAr} يبعد الخطر خارج المنطقة`, 'idle');
+  }
+
   public triggerSwitchPlayer() {
-    // User controls ONLY Striker #9 — never switch to defenders, midfielders, or GK!
-    this.controlledId = this.getActiveRedStrikerId();
+    // Allow tactical switch to closest red outfield player to the ball when defending
+    const closest = this.players
+      .filter((p) => p.profile.team === 'red' && p.activeOnPitch && !p.walkingOffRed && p.profile.role !== 'GK')
+      .sort(
+        (a, b) =>
+          Math.hypot(a.x - this.ball.x, a.z - this.ball.z) -
+          Math.hypot(b.x - this.ball.x, b.z - this.ball.z)
+      )[0];
+    this.controlledId = closest ? closest.profile.id : this.getActiveRedStrikerId();
+    this.emitStats(true);
   }
 
   public triggerSwitchOrTackle() {
@@ -1354,6 +1582,38 @@ export class FootballEngine {
     this.pauseResumeTimer = 0.85;
     this.setEvent('بداية مباراة جديدة', `${this.redTeamName} ضد ${this.blueTeamName} — جاهزون لضربة البداية`, 'kickoff');
     this.emitStats(true);
+  }
+
+  public forfeitMatch() {
+    this.isUserPaused = false;
+    this.isBenchWatch = false;
+    this.redScore = 0;
+    this.blueScore = 3;
+    this.matchSeconds = 90 * 60;
+    this.half = 2;
+    this.phase = 'paused_fulltime';
+    this.setEvent('انسحاب من المباراة', 'تم احتساب النتيجة 3-0 لصالح الخصم', 'none');
+    this.emitStats(true);
+    this.launchConfig?.onMatchFinish?.(this.getMatchFinishSummary());
+  }
+
+  public skipBenchWatch() {
+    if (!this.isBenchWatch) return;
+    this.isBenchWatch = false;
+    // Simulate remaining match score fairly based on club ratings
+    const minsLeft = Math.max(0, 90 - Math.floor(this.matchSeconds / 60));
+    const chunks = Math.ceil(minsLeft / 18);
+    const diff = (this.redClubOvr - this.blueClubOvr) / 100;
+    for (let i = 0; i < chunks; i++) {
+      if (Math.random() < 0.28 + diff * 0.35) this.redScore += 1;
+      if (Math.random() < 0.28 - diff * 0.35) this.blueScore += 1;
+    }
+    this.matchSeconds = 90 * 60;
+    this.half = 2;
+    this.phase = 'paused_fulltime';
+    this.setEvent('نهاية المباراة', `انتهت المباراة بنتيجة ${this.redScore}-${this.blueScore}`, 'none');
+    this.emitStats(true);
+    this.launchConfig?.onMatchFinish?.(this.getMatchFinishSummary());
   }
 
   public confirmSubstitutions(
@@ -1462,7 +1722,15 @@ export class FootballEngine {
       inNumber: firstIn.profile.number,
       team,
     };
-    this.activeSubCardTimer = 2.6;
+    this.activeSubCardTimer = 3.0;
+    this.activeSubBanner = {
+      outName: firstOut.profile.nameAr,
+      inName: firstIn.profile.nameAr,
+    };
+    this.activeSubBannerTimer = 3.0;
+
+    // Live Arabic Commentary announcement via Web Speech API
+    matchAudio.speakArabicAnnouncement(`تبديل! خروج اللاعب ${firstOut.profile.nameAr} ودخول اللاعب ${firstIn.profile.nameAr}`);
 
     const fourth = this.officials.find((o) => o.roleKind === 'ref_fourth');
     if (fourth?.rig.boardCtx && fourth.rig.boardTexture) {
@@ -1488,8 +1756,8 @@ export class FootballEngine {
     };
     this.phase = 'paused_sub';
     this.setEvent(
-      team === 'red' ? `تبديل لـ ${this.redTeamName}` : `تبديل لـ ${this.blueTeamName}`,
-      `خروج ${firstOut.profile.nameAr} (${firstOut.profile.number}) ودخول ${firstIn.profile.nameAr} (${firstIn.profile.number})`,
+      `تبديل! ${team === 'red' ? this.redTeamName : this.blueTeamName}`,
+      `خروج ${firstOut.profile.nameAr} ودخول ${firstIn.profile.nameAr}`,
       'sub'
     );
     this.emitStats(true);
@@ -1544,6 +1812,39 @@ export class FootballEngine {
     } else {
       this.phase = 'paused_fulltime';
       this.pauseResumeTimer = 0;
+      this.fulltimeSeqTimer = 0;
+      this.fulltimeStage = 'losing';
+      const summary = this.getMatchFinishSummary();
+      this.motmOverlayCache = {
+        nameAr: summary.motmNameAr ?? 'نجم المباراة',
+        clubNameAr: summary.motmClubNameAr ?? this.redTeamName,
+        rating: summary.motmRating ?? summary.userRating,
+        goals: summary.motmGoals ?? 0,
+        assists: summary.motmAssists ?? 0,
+        isUser: Boolean(summary.motmIsUser),
+      };
+      const motmCandidate = this.players.find(
+        (p) => p.activeOnPitch && p.profile.nameAr === summary.motmNameAr
+      ) ?? this.players.find((p) => p.profile.id === this.controlledId) ?? this.players[0];
+      this.motmPlayerId = motmCandidate?.profile.id ?? null;
+
+      const losingTeam: TeamId =
+        this.redScore === this.blueScore ? 'blue' : this.redScore > this.blueScore ? 'blue' : 'red';
+      const sadPoses: PlayerSpecialPose[] = ['sad_head_down', 'sad_waist', 'sad_head_shake', 'sad_sit'];
+      let sadIdx = 0;
+      for (const p of this.players) {
+        if (!p.activeOnPitch) continue;
+        p.vx = 0;
+        p.vz = 0;
+        p.speed = 0;
+        if (p.profile.team === losingTeam) {
+          p.specialPose = sadPoses[sadIdx % sadPoses.length];
+          sadIdx += 1;
+        } else {
+          p.specialPose = 'win_celebrate';
+        }
+      }
+
       this.pitchAssets.stadium.setPhotographerMode('fulltime', 0, 0);
       this.refAction = 'halftime';
       this.refActionTimer = 3.5;
@@ -1552,7 +1853,7 @@ export class FootballEngine {
         `النتيجة النهائية: ${this.redTeamName} ${this.redScore} - ${this.blueScore} ${this.blueTeamName}`,
         'halftime'
       );
-      this.launchConfig?.onMatchFinish?.(this.getMatchFinishSummary());
+      this.launchConfig?.onMatchFinish?.(summary);
       this.matchFinishEmitted = true;
     }
     this.emitStats(true);
@@ -2165,7 +2466,7 @@ export class FootballEngine {
         gkId: oppGk?.profile.id,
       };
     } else {
-      // Corner kick! AI ALWAYS takes corner; user waits in the middle of the box to head/defend!
+      // FIFA Corner kick! Exact inside-arc placement, 5 attackers in box, 6 defenders + 2 posts + 1 edge, GK middle!
       this.phase = 'paused_corner';
       this.refAction = 'idle';
       this.line1Signal = 'corner';
@@ -2173,38 +2474,47 @@ export class FootballEngine {
       this.refActionTimer = 2.6;
       this.crowdMood = 'home_attack';
       this.crowdMoodTimer = 3.0;
-      this.crowdChant = 'ركنية خطيرة! أهلي أهلي!';
+      this.crowdChant = team === 'red' ? `ركنية خطيرة لـ ${this.redTeamName}!` : `ركنية خطيرة لـ ${this.blueTeamName}!`;
       this.pitchAssets.stadium.setPhotographerMode('corner', spotX, spotZ);
       matchAudio.playWhistle('short');
 
-      let cornerBoxIds: string[];
-      let cornerReboundId: string | undefined;
+      // Ensure ball sits strictly INSIDE the white corner arc
+      const sideSign = Math.sign(spotX || 1);
+      const zSign = Math.sign(spotZ || 1);
+      const safeCornerX = sideSign * (HALF_L - 0.15);
+      const safeCornerZ = zSign * (HALF_W - 0.15);
+      this.ball.x = safeCornerX;
+      this.ball.z = safeCornerZ;
+      this.ball.y = this.ball.radius;
+      this.ball.vx = 0;
+      this.ball.vy = 0;
+      this.ball.vz = 0;
+
+      // Pick taker (for red team, let the user's controlled player or winger take the corner!)
+      const cornerTaker =
+        team === 'red'
+          ? (this.players.find((p) => p.profile.id === this.controlledId && p.activeOnPitch) ?? taker)
+          : taker;
+      const boxTeammates = this.players.filter(
+        (p) => p.profile.team === team && p.activeOnPitch && !p.walkingOffRed && p.profile.role !== 'GK' && p.profile.id !== cornerTaker?.profile.id
+      );
+      const cornerBoxIds = boxTeammates.slice(0, 5).map((p) => p.profile.id);
+      const cornerReboundId = boxTeammates[5]?.profile.id;
+      const oppOutfield = opponents.filter((p) => p.profile.role !== 'GK');
+
       if (team === 'red') {
-        const userStriker = others.find((p) => p.profile.id === this.controlledId);
-        const nonUserOthers = others.filter((p) => p.profile.id !== this.controlledId);
-        if (userStriker) {
-          cornerBoxIds = [
-            nonUserOthers[0]?.profile.id ?? userStriker.profile.id,
-            userStriker.profile.id, // User ALWAYS occupies middle of the box!
-            nonUserOthers[1]?.profile.id ?? '',
-          ].filter(Boolean);
-          cornerReboundId = nonUserOthers[2]?.profile.id;
-        } else {
-          cornerBoxIds = others.slice(0, 3).map((p) => p.profile.id);
-          cornerReboundId = others[3]?.profile.id;
-        }
-        this.userSetPiecePrompt = 'الذكاء الاصطناعي سيرفع الركنية للمنتصف — تحرك بالصندوق واضغط «تسديد» لضربة الرأس!';
+        this.cornerAimLabel = 'نقطة الجزاء';
+        this.userSetPiecePrompt = 'وجّه بالاتجاه (يمين=القائم البعيد، يسار=القريب، فوق=المنتصف، تحت=قصيرة) واضغط «تمرير»';
         this.setEvent(
-          'ضربة ركنية للأهلي',
-          `${taker?.profile.nameAr ?? 'اللاعب'} يرفع الركنية — استعد في الصندوق لضربة الرأس`,
+          `ضربة ركنية لـ ${this.redTeamName}`,
+          'وجّه الركنية داخل الصندوق واضغط «تمرير» لتنفيذها',
           'idle'
         );
       } else {
-        cornerBoxIds = others.slice(0, 3).map((p) => p.profile.id);
-        cornerReboundId = others[3]?.profile.id;
-        this.userSetPiecePrompt = 'ركنية للزمالك — تحرك داخل منطقة الجزاء للدفاع وإبعاد الكرة';
+        this.cornerAimLabel = null;
+        this.userSetPiecePrompt = `ركنية لـ ${this.blueTeamName} — دافع داخل منطقة الجزاء`;
         this.setEvent(
-          'ضربة ركنية للزمالك',
+          `ضربة ركنية لـ ${this.blueTeamName}`,
           'حارس المرمى والدفاع متمركزون في منطقة الجزاء',
           'idle'
         );
@@ -2213,21 +2523,21 @@ export class FootballEngine {
       this.activeSetPiece = {
         kind,
         team,
-        x: spotX,
-        z: spotZ,
-        takerId: taker?.profile.id ?? '',
-        timer: 1.5,
+        x: safeCornerX,
+        z: safeCornerZ,
+        takerId: cornerTaker?.profile.id ?? '',
+        timer: team === 'red' ? 0.9 : 1.6,
         phase: 'setup',
         postKickTimer: 0,
-        receiverIds: [],
-        markerIds: opponents.slice(0, 6).map((p) => p.profile.id), // 4 markers + 2 post defenders
+        receiverIds: cornerReboundId ? [cornerReboundId] : [],
+        markerIds: oppOutfield.slice(0, 9).map((p) => p.profile.id), // 6 markers + 2 posts + 1 outside box
         wallIds: [],
-        boxIds: cornerBoxIds,
+        boxIds: cornerBoxIds, // 5 attackers inside box
         reboundId: cornerReboundId,
         screenIds: [],
         gkId: oppGk?.profile.id,
       };
-      this.cornerForceTimer = 2.6;
+      this.cornerForceTimer = team === 'red' ? 12.0 : 2.6;
     }
     this.emitStats(true);
   }
@@ -2483,66 +2793,89 @@ export class FootballEngine {
         }
       } else if (sp.kind === 'corner') {
         const zSign = Math.sign(sp.z || 1);
+        // Live aim indicator label updated from user joystick
+        if (sp.team === 'red') {
+          const mx = this.input.moveX;
+          const my = this.input.moveY;
+          if (my > 0.45) this.cornerAimLabel = 'ركنية قصيرة (داخل الملعب)';
+          else if (mx < -0.35) this.cornerAimLabel = 'القائم القريب';
+          else if (mx > 0.35) this.cornerAimLabel = 'القائم البعيد';
+          else this.cornerAimLabel = 'نقطة الجزاء';
+        }
         if (p.profile.id === sp.takerId) {
-          const backStep = sp.timer < 0.55 ? 0.45 : 2.1;
-          this.steerPlayerToward(p, sp.x + attackDir * backStep, sp.z + zSign * backStep, 8.2, dt, elapsed);
-          p.facingAngle = Math.atan2(-sp.z, oppGoalX - attackDir * 9 - sp.x);
-        } else if (p.profile.id === this.controlledId) {
-          // User controls ONLY their player in the middle of the box during corner setup!
-          if (Math.hypot(this.input.moveX, this.input.moveY) > 0.08) {
-            this.updateUserPlayer(p, dt, elapsed);
-          } else {
-            const waitX = oppGoalX - attackDir * 10.0;
-            this.steerPlayerToward(p, waitX, 0, 7.2, dt, elapsed);
-            if (Math.hypot(p.x - waitX, p.z) < 0.7) {
-              p.facingAngle = Math.atan2(sp.z - p.z, sp.x - p.x);
-            }
-          }
+          // Corner taker stands ~2m behind the ball outside pitch facing the penalty box!
+          const standX = sp.x + attackDir * 1.45;
+          const standZ = sp.z + zSign * 1.45;
+          this.steerPlayerToward(p, standX, standZ, 8.2, dt, elapsed);
+          p.facingAngle = Math.atan2(-sp.z, oppGoalX - attackDir * 10 - sp.x);
         } else if (sp.boxIds.includes(p.profile.id)) {
+          // 5 Attackers spread ~2m apart inside opponent box: near post, far post, penalty spot, edge!
           const bIdx = sp.boxIds.indexOf(p.profile.id);
-          const sway = Math.sin(elapsed * 2.5 + bIdx) * 1.0;
-          const bx = bIdx === 1 ? oppGoalX - attackDir * 10.2 : oppGoalX - attackDir * 5.8;
-          const bz = (bIdx === 0 ? zSign * 4.2 : bIdx === 1 ? 0 : -zSign * 4.4) + sway;
-          this.steerPlayerToward(p, bx, bz, 6.8, dt, elapsed);
+          const sway = Math.sin(elapsed * 2.2 + bIdx * 1.4) * 0.45;
+          const slots = [
+            { x: oppGoalX - attackDir * 6.2, z: zSign * 5.2 },  // near post
+            { x: oppGoalX - attackDir * 9.2, z: zSign * 2.6 },  // near-center
+            { x: oppGoalX - attackDir * 9.8, z: 0.0 },          // penalty spot
+            { x: oppGoalX - attackDir * 6.6, z: -zSign * 4.8 }, // far post
+            { x: oppGoalX - attackDir * 14.5, z: -zSign * 2.0 },// edge of box
+          ];
+          const sl = slots[bIdx % slots.length];
+          this.steerPlayerToward(p, sl.x, sl.z + sway, 6.8, dt, elapsed);
+          p.facingAngle = Math.atan2(sp.z - p.z, sp.x - p.x);
         } else if (p.profile.id === sp.reboundId) {
-          this.steerPlayerToward(p, oppGoalX - attackDir * 18.5, 0, 6.4, dt, elapsed);
+          // Short-corner / rebound receiver strictly inside pitch ~6m from corner
+          this.steerPlayerToward(p, sp.x - attackDir * 6.2, sp.z - zSign * 4.2, 6.5, dt, elapsed);
+        } else if (p.profile.id === sp.gkId) {
+          // Opponent GK firmly on goal line in the middle of the goal
+          this.steerPlayerToward(p, oppGoalX - attackDir * 0.65, 0, 7.0, dt, elapsed);
+          p.facingAngle = Math.atan2(sp.z, sp.x - oppGoalX);
         } else if (sp.markerIds.includes(p.profile.id)) {
+          // 6 defenders marking inside box + 1 near post + 1 far post + 1 edge of box
           const mIdx = sp.markerIds.indexOf(p.profile.id);
-          if (mIdx < 3 && sp.boxIds[mIdx]) {
+          if (mIdx < 5 && sp.boxIds[mIdx]) {
             const targetAtt = this.players.find((a) => a.profile.id === sp.boxIds[mIdx]);
             if (targetAtt) {
-              this.steerPlayerToward(p, targetAtt.x - attackDir * 1.1, targetAtt.z - zSign * 0.6, 6.8, dt, elapsed);
+              this.steerPlayerToward(p, targetAtt.x + attackDir * 0.9, targetAtt.z - zSign * 0.45, 7.0, dt, elapsed);
             }
-          } else if (mIdx === 3) {
-            this.steerPlayerToward(p, oppGoalX - attackDir * 16.2, 1.5, 6.4, dt, elapsed);
-          } else if (mIdx === 4) {
-            this.steerPlayerToward(p, oppGoalX - attackDir * 0.85, zSign * 3.2, 6.8, dt, elapsed);
+          } else if (mIdx === 5) {
+            this.steerPlayerToward(p, oppGoalX - attackDir * 10.5, zSign * 1.4, 6.8, dt, elapsed);
+          } else if (mIdx === 6) {
+            // Near post defender
+            this.steerPlayerToward(p, oppGoalX - attackDir * 0.85, zSign * 3.3, 6.8, dt, elapsed);
+          } else if (mIdx === 7) {
+            // Far post defender
+            this.steerPlayerToward(p, oppGoalX - attackDir * 0.85, -zSign * 3.3, 6.8, dt, elapsed);
           } else {
-            this.steerPlayerToward(p, oppGoalX - attackDir * 0.85, -zSign * 3.2, 6.8, dt, elapsed);
+            // Outside box defender
+            this.steerPlayerToward(p, oppGoalX - attackDir * 18.2, 0, 6.6, dt, elapsed);
           }
         } else {
-          // Remaining outfield players stay near halfway / midfield — NEVER crowd the corner flag!
-          this.steerPlayerToward(p, attackDir * 4, ((p.profile.number % 5) - 2) * 7, 5.8, dt, elapsed);
+          // Remaining players strictly inside pitch near halfway
+          this.steerPlayerToward(p, attackDir * 2, THREE.MathUtils.clamp(((p.profile.number % 5) - 2) * 7, -HALF_W + 4, HALF_W - 4), 5.8, dt, elapsed);
         }
       }
     }
 
     if (sp.phase === 'setup' && sp.timer <= 0 && taker) {
-      if (sp.kind === 'corner' || sp.kind === 'goalkick') {
-        // AI ALWAYS decides Goal Kick (after 2s) and lifts Corner autonomously — user NEVER controls GK on Goal Kick!
+      if (sp.kind === 'goalkick') {
+        // AI ALWAYS decides Goal Kick after 2s — user NEVER controls GK on Goal Kick!
         this.executeSetPieceKick('auto', 0.85);
         return;
       }
       if (sp.team === 'red') {
         sp.phase = 'ready';
-        this.controlledId = this.getActiveRedStrikerId();
-        const prompts: Partial<Record<typeof sp.kind, string>> = {
-          throwin: 'وجّه بالاتجاه واضغط «تمرير» لرمي التماس',
-          midfield_foul: 'وجّه واضغط «تمرير» أو «تسديد» لتنفيذ الركلة الحرة',
-          dangerous_fk: 'وجّه للزاوية واضغط «تسديد» للتسديد أو «تمرير»',
-          penalty: 'وجّه للزاوية واضغط «تسديد» لتسديد ركلة الجزاء',
-        };
-        this.userSetPiecePrompt = prompts[sp.kind] ?? '';
+        if (sp.kind === 'corner') {
+          this.userSetPiecePrompt = 'وجّه بالاتجاه (يمين=بعيد، يسار=قريب، فوق=منتصف، تحت=قصيرة) واضغط «تمرير»';
+        } else {
+          this.controlledId = this.getActiveRedStrikerId();
+          const prompts: Partial<Record<typeof sp.kind, string>> = {
+            throwin: 'وجّه بالاتجاه واضغط «تمرير» لرمي التماس',
+            midfield_foul: 'وجّه واضغط «تمرير» أو «تسديد» لتنفيذ الركلة الحرة',
+            dangerous_fk: 'وجّه للزاوية واضغط «تسديد» للتسديد أو «تمرير»',
+            penalty: 'وجّه للزاوية واضغط «تسديد» لتسديد ركلة الجزاء',
+          };
+          this.userSetPiecePrompt = prompts[sp.kind] ?? '';
+        }
         this.emitStats(true);
       } else {
         this.executeSetPieceKick('auto', 0.85);
@@ -2866,32 +3199,90 @@ export class FootballEngine {
       matchAudio.playWhistle('short');
       matchAudio.playShoot(Math.max(0.85, power));
     } else {
-      // Corner kick! High curving ball lifted cleanly to the middle of the penalty box at head height!
+      // High & deep FIFA Corner kick! Target penalty spot (8.5–10m from goal line) with ~1.5s airtime!
       const zSign = Math.sign(sp.z || 1);
-      const targetX = oppGoalX - attackDir * 9.8;
-      const targetZ = 0;
+      const isShort = sp.team === 'red' && (mode === 'pass' || this.input.moveY > 0.45);
+      let targetX = oppGoalX - attackDir * 9.4;
+      let targetZ = 0;
+      let label = 'نقطة الجزاء';
+
+      if (sp.team === 'red') {
+        if (isShort) {
+          targetX = sp.x - attackDir * 6.2;
+          targetZ = sp.z - zSign * 4.6;
+          label = 'ركنية قصيرة';
+        } else if (this.input.moveX < -0.35) {
+          targetX = oppGoalX - attackDir * 8.5;
+          targetZ = zSign * 3.8;
+          label = 'القائم القريب';
+        } else if (this.input.moveX > 0.35) {
+          targetX = oppGoalX - attackDir * 9.2;
+          targetZ = -zSign * 4.0;
+          label = 'القائم البعيد';
+        }
+      } else {
+        // Opponent corner chooses deep penalty spot / far post / near post
+        const pick = Math.random();
+        if (pick < 0.3) {
+          targetX = oppGoalX - attackDir * 8.6;
+          targetZ = zSign * 3.6;
+        } else if (pick > 0.65) {
+          targetX = oppGoalX - attackDir * 9.5;
+          targetZ = -zSign * 3.8;
+        }
+      }
+
+      // Strictly clamp target INSIDE the pitch!
+      targetX = THREE.MathUtils.clamp(targetX, -HALF_L + 4.5, HALF_L - 4.5);
+      targetZ = THREE.MathUtils.clamp(targetZ, -HALF_W + 3.5, HALF_W - 3.5);
+
       const dx = targetX - this.ball.x;
       const dz = targetZ - this.ball.z;
       const d = Math.hypot(dx, dz) || 1;
-      const spd = 20.5 * BALL_SPEED_SCALE;
-      this.ball.vx = (dx / d) * spd;
-      this.ball.vz = (dz / d) * spd;
-      this.ball.vy = 10.4;
-      this.ball.spinY = zSign * attackDir * 1.1;
+      const powNorm = THREE.MathUtils.clamp(power, 0.35, 1);
+
+      if (isShort) {
+        const spd = 14.8 * BALL_SPEED_SCALE;
+        this.ball.vx = (dx / d) * spd;
+        this.ball.vz = (dz / d) * spd;
+        this.ball.vy = 0.25;
+        this.ball.spinY = 0;
+        if (sp.reboundId) {
+          this.activePassTargetId = sp.reboundId;
+          this.activePassTimer = 1.6;
+          this.controlledId = sp.reboundId;
+        }
+      } else {
+        // True high lofted corner (~1.5s airtime) dropping right onto the penalty spot!
+        const airtime = 1.48 + powNorm * 0.14;
+        const horizSpeed = d / airtime;
+        this.ball.vx = (dx / d) * horizSpeed;
+        this.ball.vz = (dz / d) * horizSpeed;
+        this.ball.vy = 0.5 * 9.81 * airtime;
+        // Subtle inward curve toward the goal mouth — NEVER curves out behind goal line
+        this.ball.spinY = zSign * -attackDir * 0.72;
+        if (sp.team === 'red' && sp.boxIds[2]) {
+          this.controlledId = sp.boxIds[2];
+        }
+      }
       if (taker) {
         taker.kickTimer = 0.36;
         taker.kickType = 'shoot';
-        taker.kickPower = 0.88;
+        taker.kickPower = powNorm;
       }
       for (const bid of sp.boxIds) {
         const b = this.players.find((p) => p.profile.id === bid);
-        if (b) b.runTriggerTimer = 2.0;
+        if (b) {
+          b.runTriggerTimer = 2.0;
+          b.jumpVy = isShort ? 0 : 2.8 + Math.random() * 1.4;
+        }
       }
+      this.cornerAimLabel = null;
       this.pitchAssets.stadium.setPhotographerMode('match', 0, 0);
       matchAudio.playWhistle('short');
-      matchAudio.playPass(true);
+      matchAudio.playPass(!isShort);
       if (sp.team === 'red') {
-        this.setEvent('ركنية مرفوعة!', 'تحرك واضغط «تسديد» لضربة الرأس نحو المرمى', 'idle');
+        this.setEvent(`ركنية إلى ${label}!`, 'اضغط «تسديد» لضربة الرأس نحو المرمى', 'idle');
       }
     }
 
@@ -3165,43 +3556,28 @@ export class FootballEngine {
   // ---- Main Simulation Tick ----
 
   private updateFieldIndicators(elapsed: number) {
+    void elapsed;
     const owner = this.ball.ownerId
       ? this.players.find((p) => p.profile.id === this.ball.ownerId && p.activeOnPitch)
       : null;
-    const user = this.players.find((p) => p.profile.id === this.controlledId && p.activeOnPitch);
 
-    // Overhead indicator ALWAYS stays visible over the controlled player
-    if (user && this.cameraMode !== 'pitch') {
-      const userArrowHex = owner?.profile.id === user.profile.id ? 0xfacc15 : 0x22d3ee;
-      this.carrierArrowMat.color.setHex(userArrowHex);
-      const headTopY = (user.profile.heightCm / 180) * 1.75 + user.jumpY;
-      this.carrierArrowMesh.position.set(
-        user.x,
-        headTopY + 1.02 + Math.sin(elapsed * 5.2) * 0.06,
-        user.z
-      );
-      this.carrierArrowMesh.rotation.y = elapsed * 1.8;
+    // Bright blue ▼ (#00BFFF) 30cm above the head of WHICHEVER player currently holds the ball ONLY (fixed, no spin!)
+    // Hidden completely when ball is loose or in the air.
+    if (owner && this.cameraMode !== 'pitch') {
+      this.carrierArrowMat.color.setHex(0x00bfff);
+      const headTopY = (owner.profile.heightCm / 100) + owner.jumpY;
+      this.carrierArrowMesh.position.set(owner.x, headTopY + 0.52, owner.z);
+      this.carrierArrowMesh.rotation.y = 0;
       this.carrierArrowMesh.visible = true;
 
-      const aimAngle = this.getUserAimAngle(user);
-      this.userAimArrowGroup.position.set(user.x, 0.025, user.z);
-      this.userAimArrowGroup.rotation.y = -aimAngle;
-      this.userAimArrowGroup.visible = true;
-    } else {
-      this.carrierArrowMesh.visible = false;
-      this.userAimArrowGroup.visible = false;
-    }
-
-    // Ground ring highlights active ball carrier (or controlled player when ball is loose)
-    if (this.cameraMode !== 'pitch' && (owner || user)) {
-      const ringTarget = owner ?? user!;
-      const ringHex = owner ? (owner.profile.team === 'red' ? 0xef4444 : 0x2563eb) : 0x10b981;
-      this.carrierRingMat.color.setHex(ringHex);
-      this.carrierRingMesh.position.set(ringTarget.x, 0.024, ringTarget.z);
+      this.carrierRingMat.color.setHex(0x00bfff);
+      this.carrierRingMesh.position.set(owner.x, 0.024, owner.z);
       this.carrierRingMesh.visible = true;
     } else {
+      this.carrierArrowMesh.visible = false;
       this.carrierRingMesh.visible = false;
     }
+    this.userAimArrowGroup.visible = false;
   }
 
   private tick = () => {
@@ -3265,6 +3641,22 @@ export class FootballEngine {
       this.activeSubCardTimer = Math.max(0, this.activeSubCardTimer - dt);
       if (this.activeSubCardTimer === 0) this.activeSubCard = null;
     }
+    if (this.activeSubBannerTimer > 0) {
+      this.activeSubBannerTimer = Math.max(0, this.activeSubBannerTimer - dt);
+      if (this.activeSubBannerTimer === 0) this.activeSubBanner = null;
+    }
+    if (this.oppJustPassedTimer > 0) {
+      this.oppJustPassedTimer = Math.max(0, this.oppJustPassedTimer - dt);
+    }
+    const curOwner = this.ball.ownerId ? this.players.find((pl) => pl.profile.id === this.ball.ownerId) : null;
+    if (curOwner?.profile.team === 'blue') {
+      if (this.lastBlueCarrierId && this.lastBlueCarrierId !== curOwner.profile.id) {
+        this.oppJustPassedTimer = 1.6;
+      }
+      this.lastBlueCarrierId = curOwner.profile.id;
+    } else if (curOwner?.profile.team === 'red') {
+      this.lastBlueCarrierId = null;
+    }
     if (this.activeCoachTacticTimer > 0) {
       this.activeCoachTacticTimer = Math.max(0, this.activeCoachTacticTimer - dt);
       if (this.activeCoachTacticTimer === 0) this.activeCoachTacticCard = null;
@@ -3281,8 +3673,17 @@ export class FootballEngine {
       this.jumbotronGoalTimer = Math.max(0, this.jumbotronGoalTimer - dt);
       if (this.jumbotronGoalTimer === 0) this.jumbotronGoalOverlay = null;
     }
+    if (this.subOnBannerTimer > 0) {
+      this.subOnBannerTimer = Math.max(0, this.subOnBannerTimer - dt);
+      if (this.subOnBannerTimer === 0) this.subOnBanner = null;
+    }
+    if (this.highlightReplayCooldown > 0) {
+      this.highlightReplayCooldown = Math.max(0, this.highlightReplayCooldown - dt);
+    }
 
-    const isGoalReplayNow = this.phase === 'paused_goal' && this.goalPhaseTimer >= 2.0;
+    const isGoalReplayNow =
+      (this.phase === 'paused_goal' && this.goalPhaseTimer >= 5.5 && this.goalPhaseTimer < 10.0) ||
+      this.phase === 'paused_replay';
     this.pitchAssets.stadium.update(
       dt,
       elapsed,
@@ -3483,58 +3884,69 @@ export class FootballEngine {
         this.emitStats(true);
       }
     } else if (this.phase === 'paused_goal') {
-      // 2. Goal Celebration (0 - 2.0s chosen celebration!) -> 3-Angle Slow-Mo Replay (2.0s - 5.0s)
+      // FIFA TV Goal Sequence (12.0s total):
+      // 0.0-5.0s Celebration (SIU default!) -> 5.0-5.5s Black -> 5.5-10.0s 2-Angle Slow-Mo Replay -> 10.0-12.0s Cup Transition
       this.goalPhaseTimer += dt;
-      const celebDt = this.goalPhaseTimer < 2.0 ? dt * 0.65 : dt;
+      const celebDt = this.goalPhaseTimer < 5.0 ? dt * 0.8 : dt;
       const oppGoalX = this.getTeamAttackDir(this.goalScoringTeam) * HALF_L;
       const cornerX = oppGoalX - this.getTeamAttackDir(this.goalScoringTeam) * 6.5;
       const cornerZ = 24.5;
 
-      if (this.goalPhaseTimer < 2.0) {
+      if (this.goalPhaseTimer < 5.0) {
         const scorer = this.players.find((p) => p.profile.id === this.goalScorerId);
         const celebrators = this.players
           .filter((p) => p.profile.team === this.goalScoringTeam && p.activeOnPitch && p.profile.id !== this.goalScorerId && p.profile.role !== 'GK')
-          .slice(0, 4);
-        const chosenCeleb = this.launchConfig?.celebrationId ?? 'camera';
-        const celebPose =
+          .slice(0, 3);
+        const chosenCeleb = this.launchConfig?.celebrationId ?? 'siuuu';
+        const celebPose: PlayerRuntimeState['specialPose'] =
           this.goalScoringTeam === 'red'
             ? (`celeb_${chosenCeleb}` as PlayerRuntimeState['specialPose'])
-            : 'knee_slide';
+            : 'celeb_siuuu';
 
         for (const p of this.players) {
           if (!p.activeOnPitch) continue;
           this.tickPlayerTimers(p, celebDt);
           if (p.profile.id === scorer?.profile.id) {
-            const dCorner = Math.hypot(cornerX - p.x, cornerZ - p.z);
-            if (dCorner > 5.0 && (chosenCeleb === 'camera' || this.goalScoringTeam === 'blue')) {
-              this.steerPlayerToward(p, cornerX, cornerZ, 8.2, celebDt, elapsed);
+            if (p.specialPose !== celebPose) {
               p.specialPose = celebPose;
+              p.specialPoseTimer = 5.0;
             } else {
-              p.specialPose = celebPose;
-              p.vx *= 0.88;
-              p.vz *= 0.88;
+              p.specialPoseTimer = Math.max(0.05, 5.0 - this.goalPhaseTimer);
+            }
+            if (this.goalPhaseTimer < 1.5) {
+              this.steerPlayerToward(p, cornerX, cornerZ, 7.6, celebDt, elapsed);
+            } else {
+              p.vx *= 0.82;
+              p.vz *= 0.82;
+              p.speed = 0;
               p.x += p.vx * celebDt;
               p.z += p.vz * celebDt;
             }
           } else if (celebrators.some((c) => c.profile.id === p.profile.id) && scorer) {
             const idx = celebrators.findIndex((c) => c.profile.id === p.profile.id);
-            const ang = (idx / 4) * Math.PI * 2;
-            this.steerPlayerToward(p, scorer.x + Math.cos(ang) * 1.6, scorer.z + Math.sin(ang) * 1.6, 8.0, celebDt, elapsed);
-            if (Math.hypot(p.x - scorer.x, p.z - scorer.z) < 2.6) {
+            const ang = (idx / 3) * Math.PI * 2;
+            this.steerPlayerToward(p, scorer.x + Math.cos(ang) * 1.8, scorer.z + Math.sin(ang) * 1.8, 7.2, celebDt, elapsed);
+            if (Math.hypot(p.x - scorer.x, p.z - scorer.z) < 2.8) {
               p.specialPose = idx % 2 === 0 ? 'arms_wide' : 'finger_sky';
+              p.speed = 0;
             }
+          } else if (p.profile.team !== this.goalScoringTeam && p.profile.role !== 'GK') {
+            // Conceding players walk back toward center slowly with heads down!
+            this.steerPlayerToward(p, p.profile.homePos.x * 0.6, p.profile.homePos.z * 0.6, 2.2, celebDt, elapsed);
           } else {
             p.vx *= 0.85;
             p.vz *= 0.85;
+            p.speed = 0;
             if (p.profile.role === 'GK') {
               this.clampGoalkeeperToOwnBox(p, 5.5, 4.2);
             }
           }
         }
-      } else {
-        // 3-Angle Zero-GC Slow-Mo Replay Playback from Ring Pool!
+        this.stepGoalNetBallPhysics(celebDt);
+      } else if (this.goalPhaseTimer >= 5.5 && this.goalPhaseTimer < 10.0) {
+        // 2-Angle Zero-GC Slow-Mo Replay Playback (0.5x speed!)
         if (this.replayCount > 0) {
-          this.replayPlaybackIdx = Math.min(this.replayCount - 1, this.replayPlaybackIdx + 0.42);
+          this.replayPlaybackIdx = Math.min(this.replayCount - 1, this.replayPlaybackIdx + 0.36);
           const oldestIdx = (this.replayHead - this.replayCount + this.replayPool.length) % this.replayPool.length;
           const slotIdx = (oldestIdx + Math.floor(this.replayPlaybackIdx)) % this.replayPool.length;
           const frame = this.replayPool[slotIdx];
@@ -3557,8 +3969,7 @@ export class FootballEngine {
         }
       }
 
-      if (this.goalPhaseTimer >= 5.0) {
-        // Move smoothly to post-goal walk-back to own halves!
+      if (this.goalPhaseTimer >= 12.0) {
         this.goalScoredThisPlay = false;
         for (const p of this.players) {
           if (!p.activeOnPitch) continue;
@@ -3576,9 +3987,42 @@ export class FootballEngine {
         this.pauseResumeTimer = 2.4;
         this.setEvent('العودة لمنتصف الملعب', 'اللاعبون يعودون لمواقعهم لركلة البداية', 'kickoff');
         this.emitStats(true);
-      } else if (this.goalPhaseTimer < 2.2) {
-        // Keep ball bouncing & resting naturally inside the sloped goal net during celebration!
-        this.stepGoalNetBallPhysics(celebDt);
+      }
+    } else if (this.phase === 'paused_replay') {
+      // Non-goal highlight replay (Post/Bar hit, Diving GK save, Just-wide shot) — 5.0s, NO Cup transition!
+      this.highlightReplayTimer += dt;
+      if (this.highlightReplayTimer >= 0.5 && this.highlightReplayTimer < 4.5 && this.replayCount > 0) {
+        this.replayPlaybackIdx = Math.min(this.replayCount - 1, this.replayPlaybackIdx + 0.36);
+        const oldestIdx = (this.replayHead - this.replayCount + this.replayPool.length) % this.replayPool.length;
+        const slotIdx = (oldestIdx + Math.floor(this.replayPlaybackIdx)) % this.replayPool.length;
+        const frame = this.replayPool[slotIdx];
+        if (frame) {
+          this.ball.x = frame.ball.x;
+          this.ball.y = frame.ball.y;
+          this.ball.z = frame.ball.z;
+          for (const p of this.players) {
+            const snap = frame.players[p.profile.id];
+            if (snap) {
+              p.x = snap.x;
+              p.jumpY = snap.y;
+              p.z = snap.z;
+              p.facingAngle = snap.facing;
+              p.stridePhase = snap.stride;
+              p.specialPose = 'none';
+            }
+          }
+        }
+      }
+      if (this.highlightReplayTimer >= 5.0) {
+        this.ball.x = this.highlightReplaySnapBall.x;
+        this.ball.y = this.highlightReplaySnapBall.y;
+        this.ball.z = this.highlightReplaySnapBall.z;
+        this.ball.vx = this.highlightReplaySnapBall.vx;
+        this.ball.vy = this.highlightReplaySnapBall.vy;
+        this.ball.vz = this.highlightReplaySnapBall.vz;
+        this.ball.ownerId = this.highlightReplaySnapOwnerId;
+        this.phase = this.highlightReplayReturnPhase;
+        this.emitStats(true);
       }
     } else if (this.phase === 'kickoff_walk' || this.phase === 'secondhalf_walk') {
       // 3. Smooth FIFA Walk-Back to Formation (NO teleport!)
@@ -3629,6 +4073,30 @@ export class FootballEngine {
         this.startSecondHalfWalk();
       }
     } else if (this.phase === 'paused_fulltime') {
+      this.fulltimeSeqTimer += dt;
+      const prevStage = this.fulltimeStage;
+      if (this.fulltimeSeqTimer < 2.0) {
+        this.fulltimeStage = 'losing';
+      } else if (this.fulltimeSeqTimer < 5.0) {
+        this.fulltimeStage = 'winning';
+      } else if (this.fulltimeSeqTimer < 9.0) {
+        this.fulltimeStage = 'motm';
+        const motm = this.players.find((p) => p.profile.id === this.motmPlayerId);
+        if (motm) {
+          motm.x = THREE.MathUtils.damp(motm.x, 0, 5.0, dt);
+          motm.z = THREE.MathUtils.damp(motm.z, 0, 5.0, dt);
+          motm.facingAngle = Math.PI * 0.5;
+          motm.specialPose = 'arms_wide';
+          this.ball.x = THREE.MathUtils.damp(this.ball.x, 0.72, 6.0, dt);
+          this.ball.z = THREE.MathUtils.damp(this.ball.z, 0.28, 6.0, dt);
+          this.ball.y = this.ball.radius;
+        }
+      } else {
+        this.fulltimeStage = 'summary';
+      }
+      if (prevStage !== this.fulltimeStage) {
+        this.emitStats(true);
+      }
       for (const p of this.players) {
         if (!p.activeOnPitch) continue;
         p.vx *= 0.85;
@@ -3636,14 +4104,7 @@ export class FootballEngine {
         p.speed = Math.hypot(p.vx, p.vz);
       }
     } else if (this.activeSetPiece) {
-      // 5. Active Set Piece (Throw-in / Foul / Dangerous FK / Penalty / Corner)
-      if (
-        !this.activeSubSeq &&
-        this.redSubsUsed < (this.isExtraTime ? 6 : 5) &&
-        this.redPhasesUsed < (this.isExtraTime ? 4 : 3)
-      ) {
-        this.tryRedDeadBallAutoSub();
-      }
+      // 5. Active Set Piece — NEVER auto-substitute red team or user without permission!
       this.stepSetPiece(dt, elapsed);
     } else if (this.phase !== 'playing') {
       if (this.pauseResumeTimer > 0) {
@@ -3662,6 +4123,20 @@ export class FootballEngine {
     } else {
       // 6. Active Match Play!
       this.matchSeconds += dt * 12;
+      const curMin = Math.floor(this.matchSeconds / 60);
+      if (
+        this.isBenchWatch &&
+        !this.userSubbedOnApplied &&
+        this.coachStartMinute <= 90 &&
+        curMin >= this.coachStartMinute
+      ) {
+        this.userSubbedOnApplied = true;
+        this.isBenchWatch = false;
+        this.subOnBanner = `🔄 تغيير: أنت تنزل الملعب الآن (الدقيقة ${this.coachStartMinute})!`;
+        this.subOnBannerTimer = 4.5;
+        matchAudio.playWhistle('short');
+        this.emitStats(true);
+      }
       if (this.half === 1 && this.matchSeconds >= 45 * 60) {
         this.endHalfOrFulltime();
       } else if (this.half === 2 && this.matchSeconds >= 90 * 60) {
@@ -3672,23 +4147,12 @@ export class FootballEngine {
         this.endHalfOrFulltime();
       }
 
-      // AI Blue team & Red Coach automatic tactics / warmup / dead-ball substitutions!
+      // AI Blue team subs & Red Coach suggestion check (user ALWAYS decides!)
       this.aiSubCheckTimer += dt;
       if (this.aiSubCheckTimer >= 3.2) {
         this.aiSubCheckTimer = 0;
         this.checkAiSubstitutions();
         this.checkRedCoachDecisions();
-      }
-
-      // Trigger Coach Sub immediately if user requested a substitution
-      if (
-        !this.activeSubSeq &&
-        this.pendingUserCoachSub &&
-        this.activeInjuryCardTimer === 0 &&
-        this.redSubsUsed < (this.isExtraTime ? 6 : 5) &&
-        this.redPhasesUsed < (this.isExtraTime ? 4 : 3)
-      ) {
-        this.tryRedDeadBallAutoSub();
       }
 
       // Zero-GC replay ring recording (~2 seconds @ 60fps, zero object allocations)
@@ -3867,25 +4331,25 @@ export class FootballEngine {
       }
     }
 
-    // 2. Warn user coach sub when tired + send bench player to sideline warmup!
-    const ctrl = this.players.find((p) => p.profile.id === this.controlledId);
-    if (ctrl && ctrl.stamina < 0.35 && !this.coachSubWarned) {
-      this.coachSubWarned = true;
-      this.activeCoachTacticCard = 'تحذير المدرب: طاقتك منخفضة، قد يتم تبديلك! ⚠️';
-      this.activeCoachTacticTimer = 2.6;
-    }
-
-    const needsSubOut = this.players.find(
-      (p) =>
-        p.profile.team === 'red' &&
-        p.activeOnPitch &&
-        !p.walkingOffRed &&
-        p.profile.role !== 'GK' &&
-        (p.injured || (this.half >= 2 && p.stamina < 0.28))
-    );
-    if (needsSubOut) {
-      const hasWarm = this.players.some((b) => b.profile.team === 'red' && !b.activeOnPitch && b.isWarmingUp);
-      if (!hasWarm) {
+    // 2. Ask USER permission before substituting ANY tired red player — coach NEVER auto-subs user!
+    const maxSubs = this.isExtraTime ? 6 : 5;
+    if (!this.coachSubSuggestion && this.redSubsUsed < maxSubs) {
+      const tiredRed = this.players.find(
+        (p) =>
+          p.profile.team === 'red' &&
+          p.activeOnPitch &&
+          !p.walkingOffRed &&
+          p.profile.role !== 'GK' &&
+          !this.coachSubDismissedIds.has(p.profile.id) &&
+          (p.injured || (this.half >= 2 && p.stamina < 0.30))
+      );
+      if (tiredRed) {
+        this.coachSubSuggestion = {
+          outId: tiredRed.profile.id,
+          outName: tiredRed.profile.nameAr,
+          outNumber: tiredRed.profile.number,
+          outStamina: tiredRed.stamina,
+        };
         const candidate = this.players.find(
           (b) => b.profile.team === 'red' && !b.activeOnPitch && !b.subbedOut && b.profile.role !== 'GK'
         );
@@ -3893,32 +4357,13 @@ export class FootballEngine {
           candidate.isWarmingUp = true;
           candidate.specialPose = 'sideline_warmup';
         }
+        this.emitStats(true);
       }
     }
   }
 
   private tryRedDeadBallAutoSub() {
-    const bench = this.players.filter(
-      (p) => p.profile.team === 'red' && !p.activeOnPitch && !p.subbedOut && p.profile.role !== 'GK'
-    );
-    if (bench.length === 0) return;
-
-    const targetOut = this.pendingUserCoachSub
-      ? this.players.find((p) => p.profile.id === this.controlledId && p.activeOnPitch && !p.walkingOffRed)
-      : this.players
-          .filter(
-            (p) =>
-              p.profile.team === 'red' &&
-              p.activeOnPitch &&
-              !p.walkingOffRed &&
-              p.profile.role !== 'GK' &&
-              (p.injured || (this.half >= 2 && p.stamina < 0.26))
-          )
-          .sort((a, b) => (b.injured ? 1 : 0) - (a.injured ? 1 : 0) || a.stamina - b.stamina)[0];
-
-    if (!targetOut) return;
-    const warmSub = bench.find((b) => b.isWarmingUp) ?? bench[0];
-    this.confirmSubstitutions('red', [{ outId: targetOut.profile.id, inId: warmSub.profile.id }]);
+    // Disabled intentionally: user ALWAYS controls red team substitutions!
   }
 
   private checkAiSubstitutions() {
@@ -3965,12 +4410,38 @@ export class FootballEngine {
 
     const mag = Math.hypot(this.input.moveX, this.input.moveY);
     const speedBoost = this.launchConfig?.speedBoost ?? 0;
-    const autoSprint = this.input.sprint || mag > 0.85;
     const limpMult = p.limpTimer > 0 ? 0.62 : 1.0;
-    const maxSpeed =
-      (autoSprint && p.stamina > 0.08 ? 9.4 + speedBoost * 0.16 : 6.6 + speedBoost * 0.1) *
-      limpMult *
-      PLAYER_SPEED_SCALE;
+
+    // Position-based FIFA realistic speeds (-20%): Winger 26km/h (7.22), ST 24.5 (6.8), MF 24 (6.67), DF 22 (6.11), GK 16 (4.44)
+    const roleTopMs =
+      p.profile.role === 'LW' || p.profile.role === 'RW'
+        ? 7.22
+        : p.profile.role === 'ST'
+        ? 6.80
+        : p.profile.role === 'GK'
+        ? 4.44
+        : p.profile.role === 'RCB' || p.profile.role === 'LCB' || p.profile.role === 'RB' || p.profile.role === 'LB'
+        ? 6.11
+        : 6.67;
+    const clubFactor = 0.92 + (this.redClubOvr / 100) * 0.14;
+    const lowFitnessMult = (this.launchConfig?.userFitnessPct ?? 85) < 50 ? 0.84 : 1.0;
+
+    // Exhausted rest lock: after 4s continuous sprint, force jog for 3 seconds
+    if (this.sprintExhaustedRestTimer > 0) {
+      this.sprintExhaustedRestTimer = Math.max(0, this.sprintExhaustedRestTimer - dt);
+      if (this.sprintExhaustedRestTimer === 0) this.sprintBurstSeconds = 0;
+    }
+    const wantsSprint = this.input.sprint || mag > 0.85;
+    const canSprint = wantsSprint && p.stamina > 0.08 && this.sprintExhaustedRestTimer === 0;
+
+    // Realistic Walk (2 km/h = 0.56 m/s) / Jog (9 km/h = 2.5 m/s) / Sprint (role top)
+    let desiredSpeed = 0;
+    if (mag > 0.04) {
+      if (mag <= 0.18) desiredSpeed = 0.85; // Walk feel
+      else if (!canSprint) desiredSpeed = (2.5 + (mag - 0.18) * 1.15) * clubFactor * lowFitnessMult; // Jog ~9 km/h
+      else desiredSpeed = (roleTopMs + speedBoost * 0.08) * clubFactor * lowFitnessMult; // Sprint ~24-26 km/h
+      desiredSpeed *= limpMult;
+    }
 
     if (mag > 0.04) {
       const nx = this.input.moveX / mag;
@@ -3982,15 +4453,15 @@ export class FootballEngine {
         Math.sin(p.targetFacingAngle - p.facingAngle),
         Math.cos(p.targetFacingAngle - p.facingAngle)
       );
-      const turnSpeed = p.speed > 5 ? 20.0 : 28.0;
+      // Realistic curved turning: ~0.4s turn
+      const turnSpeed = p.speed > 4.5 ? 4.0 : 5.8;
       p.facingAngle += THREE.MathUtils.clamp(angleDiff, -turnSpeed * dt, turnSpeed * dt);
 
-      // Rain slip on sharp sprinting direction turn (skipped if anti-slip studs are equipped!)
       if (
         !this.launchConfig?.noRainSlip &&
         this.weather === 'rain' &&
-        autoSprint &&
-        p.speed > 7.4 &&
+        canSprint &&
+        p.speed > 5.8 &&
         Math.abs(angleDiff) > 1.25 &&
         p.specialPose !== 'rain_slip' &&
         Math.random() < dt * 1.4
@@ -4002,19 +4473,29 @@ export class FootballEngine {
         p.mudFactor = Math.min(1, (p.mudFactor ?? 0) + 0.18);
       }
 
-      const turnSlowdown = p.speed < 2.2 ? 1 : 1 - Math.min(0.18, Math.abs(angleDiff) / Math.PI);
-      const targetSpeed = maxSpeed * Math.min(1, mag) * turnSlowdown;
+      const turnSlowdown = p.speed < 2.0 ? 1 : 1 - Math.min(0.28, Math.abs(angleDiff) / Math.PI);
+      const targetSpeed = desiredSpeed * turnSlowdown;
 
-      const accel = 56;
-      p.vx = THREE.MathUtils.damp(p.vx, Math.cos(p.facingAngle) * targetSpeed, accel, dt);
-      p.vz = THREE.MathUtils.damp(p.vz, Math.sin(p.facingAngle) * targetSpeed, accel, dt);
+      // Smooth acceleration (0 -> 24 km/h in ~1.8s) and realistic 2-step deceleration
+      const curSpd = Math.hypot(p.vx, p.vz);
+      const accelDamp = targetSpeed > curSpd ? 1.85 : 3.8;
+      p.vx = THREE.MathUtils.damp(p.vx, Math.cos(p.facingAngle) * targetSpeed, accelDamp, dt);
+      p.vz = THREE.MathUtils.damp(p.vz, Math.sin(p.facingAngle) * targetSpeed, accelDamp, dt);
 
       if (this.launchConfig?.energyDrinkUnlimited) {
         p.stamina = 1.0;
-      } else if (autoSprint) {
-        const sunDrain = this.weather === 'sunny' ? 1.2 : 1.0;
+      } else if (canSprint) {
+        const sunDrain = this.weather === 'sunny' ? 1.1 : 1.0;
         const coldMult = this.launchConfig?.slowColdDrain ? 0.8 : 1.0;
-        p.stamina = Math.max(0, p.stamina - dt * 0.028 * sunDrain * coldMult);
+        const fitDrain = (this.launchConfig?.userFitnessPct ?? 85) < 50 ? 1.35 : 1.0;
+        this.sprintBurstSeconds += dt * fitDrain;
+        p.stamina = Math.max(0, p.stamina - dt * 0.045 * sunDrain * coldMult * fitDrain);
+        if (this.sprintBurstSeconds >= 4.0 || p.stamina <= 0.02) {
+          this.sprintExhaustedRestTimer = 3.0;
+        }
+      } else {
+        this.sprintBurstSeconds = Math.max(0, this.sprintBurstSeconds - dt * 0.65);
+        p.stamina = Math.min(1, p.stamina + dt * 0.025);
       }
       if (this.weather === 'rain' && this.half >= 2 && Math.abs(p.x) < 16 && Math.abs(p.z) < 14) {
         p.mudFactor = Math.min(1, (p.mudFactor ?? 0) + dt * 0.045);
@@ -4023,53 +4504,15 @@ export class FootballEngine {
       return;
     }
 
-    // Joystick idle: immediate offside return if offside, else run to smart onside position or collect loose pass
-    if (!p.hasBall) {
-      if (this.offsideReturnSet.has(p.profile.id) || this.isPlayerOffside(p, 0.2)) {
-        this.offsideReturnSet.add(p.profile.id);
-        const safeX = this.getSafeOnsideX(p.profile.team, 2.2);
-        const safeZ = THREE.MathUtils.clamp(this.ball.z * 0.28, -8, 8);
-        this.steerPlayerToward(p, safeX, safeZ, 9.1 * limpMult, dt, elapsed);
-        return;
-      }
-
-      const distBall = Math.hypot(p.x - this.ball.x, p.z - this.ball.z);
-      if (!this.ball.ownerId && distBall < 4.2 && (this.activePassTargetId === p.profile.id || distBall < 3.2)) {
-        const leadX = THREE.MathUtils.clamp(this.ball.x + this.ball.vx * 0.14, -HALF_L + 2, HALF_L - 2);
-        const leadZ = THREE.MathUtils.clamp(this.ball.z + this.ball.vz * 0.14, -HALF_W + 2, HALF_W - 2);
-        this.steerPlayerToward(p, leadX, leadZ, 8.2 * limpMult, dt, elapsed);
-        return;
-      }
-
-      const attackDir = this.getTeamAttackDir(p.profile.team);
-      const oppGoalX = attackDir * HALF_L;
-      const owner = this.ball.ownerId ? this.players.find((o) => o.profile.id === this.ball.ownerId) : null;
-      const teamHasBall = owner?.profile.team === p.profile.team;
-
-      let autoX: number;
-      let autoZ: number;
-      if (teamHasBall) {
-        const safeLineX = this.getSafeOnsideX(p.profile.team, 2.0);
-        const desiredStX = oppGoalX - attackDir * 10.5;
-        autoX = Math.min(desiredStX * attackDir, safeLineX * attackDir) * attackDir;
-        autoZ = THREE.MathUtils.clamp(this.ball.z * 0.25, -5.5, 5.5);
-      } else {
-        const safeLineX = this.getSafeOnsideX(p.profile.team, 2.0);
-        const desiredDefX = THREE.MathUtils.clamp(this.ball.x + attackDir * 16, -HALF_L + 16, HALF_L - 14);
-        autoX = Math.min(desiredDefX * attackDir, safeLineX * attackDir) * attackDir;
-        autoZ = THREE.MathUtils.clamp(this.ball.z * 0.28, -9, 9);
-      }
-
-      autoX = THREE.MathUtils.clamp(autoX, -HALF_L + 4, HALF_L - 4);
-      autoZ = THREE.MathUtils.clamp(autoZ, -HALF_W + 4, HALF_W - 4);
-      if (Math.hypot(autoX - p.x, autoZ - p.z) > 1.6) {
-        this.steerPlayerToward(p, autoX, autoZ, 7.2 * limpMult, dt, elapsed);
-        return;
-      }
-    }
-
-    p.vx = THREE.MathUtils.damp(p.vx, 0, 26.0, dt);
-    p.vz = THREE.MathUtils.damp(p.vz, 0, 26.0, dt);
+    // Joystick released: STOP IMMEDIATELY! NO auto-return offside, NO loose-ball auto-chase, NO auto positioning!
+    p.vx = 0;
+    p.vz = 0;
+    p.speed = 0;
+    const lookAngle = Math.atan2(this.ball.z - p.z, this.ball.x - p.x);
+    let dA = lookAngle - p.facingAngle;
+    while (dA > Math.PI) dA -= Math.PI * 2;
+    while (dA < -Math.PI) dA += Math.PI * 2;
+    p.facingAngle += dA * Math.min(1, dt * 6);
     p.stamina = Math.min(1, p.stamina + dt * 0.07);
     p.idleTimer += dt;
     this.integratePlayerPosition(p, dt, elapsed);
@@ -4549,10 +4992,9 @@ export class FootballEngine {
       return;
     }
 
-    // 2D. LOOSE / FREE BALL CONTEST (FIFA):
-    // When ball is free (no owner), 2-3 nearest outfield players from EACH team must run to ball, press, fight for ball!
+    // 2D. LOOSE / FREE BALL CONTEST (FIFA): max 2 nearest outfield players from each team press the loose ball!
     if (!this.ball.ownerId && (p.profile.role as string) !== 'GK') {
-      const isChasingLooseBall = this.isAmongClosestPressers(p, 3);
+      const isChasingLooseBall = this.isAmongClosestPressers(p, 2);
       if (isChasingLooseBall) {
         const leadX = THREE.MathUtils.clamp(this.ball.x + this.ball.vx * 0.16, -HALF_L + 2, HALF_L - 2);
         const leadZ = THREE.MathUtils.clamp(this.ball.z + this.ball.vz * 0.16, -HALF_W + 2, HALF_W - 2);
@@ -4585,10 +5027,11 @@ export class FootballEngine {
       }
     }
 
-    // Disciplined Defense: ONLY 1 defender presses ball carrier, 1 provides diagonal cover (~5m behind), others hold 4-in-line shape!
+    // Smart Disciplined Defense: STRICTLY MAX 2 pressers! 1 presses carrier, 2nd cuts passing lane behind him.
+    // The remaining 8 players hold formation / mark men — NO crowding!
     if (!teamHasBall && owner && owner.profile.role !== 'GK') {
       const isPrimaryPresser = this.isAmongClosestPressers(p, 1);
-      const isCoverDefender = !isPrimaryPresser && isDefender && this.isAmongClosestPressers(p, 2);
+      const isSecondPresser = !isPrimaryPresser && this.isAmongClosestPressers(p, 2);
       if (isPrimaryPresser) {
         const pressSpd = (blueUrgentAttack ? 9.1 : 8.7) * limpMult;
         const distBall = Math.hypot(p.x - this.ball.x, p.z - this.ball.z);
@@ -4616,10 +5059,10 @@ export class FootballEngine {
         this.steerPlayerToward(p, this.ball.x, this.ball.z, pressSpd, dt, elapsed);
         return;
       }
-      if (isCoverDefender) {
-        const coverX = THREE.MathUtils.clamp(this.ball.x - attackDir * 5.2, -HALF_L + 4, HALF_L - 4);
-        const coverZ = THREE.MathUtils.clamp(this.ball.z * 0.65, -12, 12);
-        this.steerPlayerToward(p, coverX, coverZ, 8.4 * limpMult, dt, elapsed);
+      if (isSecondPresser) {
+        const laneX = THREE.MathUtils.clamp(this.ball.x - attackDir * 5.0, -HALF_L + 4, HALF_L - 4);
+        const laneZ = THREE.MathUtils.clamp(this.ball.z * 0.62, -13, 13);
+        this.steerPlayerToward(p, laneX, laneZ, 8.2 * limpMult, dt, elapsed);
         return;
       }
     }
@@ -4857,7 +5300,8 @@ export class FootballEngine {
       );
       p.facingAngle += THREE.MathUtils.clamp(angleDiff, -7.5 * dt, 7.5 * dt);
       const lvSpec = PROGRESSION_TIERS[this.launchConfig?.progressionLevel ?? 1] ?? PROGRESSION_TIERS[1];
-      const oppTierMult = p.profile.team === 'blue' ? lvSpec.oppSpeedMult : 1.0;
+      const clubPowMult = p.profile.team === 'blue' ? 0.84 + (this.blueClubOvr / 100) * 0.30 : 0.88 + (this.redClubOvr / 100) * 0.24;
+      const oppTierMult = (p.profile.team === 'blue' ? lvSpec.oppSpeedMult : 1.0) * clubPowMult;
       const fatigueMult =
         p.profile.id !== this.controlledId && p.stamina < 0.3
           ? THREE.MathUtils.clamp(0.72 + (p.stamina / 0.3) * 0.28, 0.72, 1.0)
@@ -5131,6 +5575,7 @@ export class FootballEngine {
           this.postShakeTimer = 0.65;
           this.postShakeSide = this.ball.x > 0 ? 1 : -1;
           matchAudio.playPostHit(hitCrossbar);
+          // ONLY goals trigger replays — zero replay on post/crossbar hits!
         }
       }
 
@@ -5249,6 +5694,8 @@ export class FootballEngine {
               this.setEvent('تألق الحارس!', `${gk.profile.nameAr} يطير ويبعد الكرة إلى ركنية`, 'idle');
               matchAudio.playPass(true);
               matchAudio.playCrowdOoh();
+              if (gk.profile.team === 'red') this.userSavesCount += 1;
+              // ONLY goals trigger replays — zero replay on GK saves!
             }
           }
         }
@@ -5446,6 +5893,9 @@ export class FootballEngine {
       } else if (scorer && this.lastAssistCandidateId === scorer.profile.id) {
         this.userAssists += 1;
       }
+      if (scorer) {
+        this.redGoalsByPlayer.set(scorer.profile.id, (this.redGoalsByPlayer.get(scorer.profile.id) ?? 0) + 1);
+      }
       if (this.launchConfig?.celebrationId === 'shirt_off' && scorer) {
         scorer.yellowCards += 1;
         this.yellowCards += 1;
@@ -5460,10 +5910,15 @@ export class FootballEngine {
       }
     } else {
       this.blueScore += 1;
+      if (scorer) {
+        this.blueGoalsByPlayer.set(scorer.profile.id, (this.blueGoalsByPlayer.get(scorer.profile.id) ?? 0) + 1);
+      }
     }
     this.lastAssistCandidateId = null;
 
     this.goalScorerId = this.ball.lastPlayerTouchId;
+    this.goalScorerNameSnap = scorer?.profile.nameAr ?? 'نجم الفريق';
+    this.goalMinuteSnap = Math.max(1, Math.min(90 + 5, Math.floor(this.matchSeconds / 60) + 1));
     this.goalScoringTeam = scoringTeam;
     this.goalConcedingTeam = scoringTeam === 'red' ? 'blue' : 'red';
     this.goalPhaseTimer = 0;
@@ -5471,10 +5926,10 @@ export class FootballEngine {
     this.goalScoredThisPlay = true;
 
     this.phase = 'paused_goal';
-    this.pauseResumeTimer = 5.0;
+    this.pauseResumeTimer = 12.0;
     if (this.refAction !== 'red' && this.refAction !== 'yellow') {
       this.refAction = 'goal';
-      this.refActionTimer = 4.0;
+      this.refActionTimer = 4.5;
     }
     this.netRippleTimer = 1.15;
     this.netRippleSide = scoredInGoalSide;
@@ -5657,26 +6112,57 @@ export class FootballEngine {
     }
   }
 
+  private startHighlightReplay(kind: 'post' | 'save' | 'wide') {
+    this.highlightReplayKind = kind;
+    this.highlightReplayTimer = 0;
+    this.highlightReplayCooldown = 14;
+    this.highlightReplayReturnPhase = this.phase;
+    this.highlightReplaySnapOwnerId = this.ball.ownerId;
+    this.highlightReplaySnapBall = {
+      x: this.ball.x,
+      y: this.ball.y,
+      z: this.ball.z,
+      vx: this.ball.vx,
+      vy: this.ball.vy,
+      vz: this.ball.vz,
+    };
+    this.replayPlaybackIdx = 0;
+    this.phase = 'paused_replay';
+    this.emitStats(true);
+  }
+
   private updateBroadcastCamera(dt: number) {
-    // 1. Goal scorer celebration (0..2.0s) -> 3-Angle Slow-Mo Replay (2.0..5.0s)
+    // 0. Stadium Entrance Sweeping Shot (Outside -> Tunnel -> Pitch)
+    if (this.phase === 'entrance' && this.entranceTimer < 3.0) {
+      const p = this.entranceTimer / 3.0;
+      _desiredCamPos.set(THREE.MathUtils.lerp(-42, -16, p), THREE.MathUtils.lerp(24, 10, p), THREE.MathUtils.lerp(56, 26, p));
+      _desiredLookAt.set(0, 1.5, -14);
+      _camPos.x = THREE.MathUtils.damp(_camPos.x, _desiredCamPos.x, 3.0, dt);
+      _camPos.y = THREE.MathUtils.damp(_camPos.y, _desiredCamPos.y, 3.0, dt);
+      _camPos.z = THREE.MathUtils.damp(_camPos.z, _desiredCamPos.z, 3.0, dt);
+      _camTarget.copy(_desiredLookAt);
+      this.camera.position.copy(_camPos);
+      this.camera.lookAt(_camTarget);
+      return;
+    }
+
+    // 1. Goal scorer celebration (0..5.0s) -> 2-Angle Slow-Mo Replay (5.5..10.0s)
     if (this.phase === 'paused_goal') {
-      if (this.goalPhaseTimer < 2.0) {
+      if (this.goalPhaseTimer < 5.0) {
         const scorer = this.players.find((p) => p.profile.id === this.goalScorerId);
         const sx = scorer ? scorer.x : this.ball.x;
         const sz = scorer ? scorer.z : this.ball.z;
-        _desiredCamPos.set(THREE.MathUtils.clamp(sx, -45, 45), 8.2, THREE.MathUtils.clamp(sz + 16, 8, 44));
-        _desiredLookAt.set(sx, 1.05, sz);
+        const zoomClose = this.goalPhaseTimer >= 1.5 ? 8.5 : 13.5;
+        _desiredCamPos.set(THREE.MathUtils.clamp(sx + 1.5, -45, 45), 4.2, THREE.MathUtils.clamp(sz + zoomClose, 6, 40));
+        _desiredLookAt.set(sx, 1.15, sz);
       } else {
         const goalSide = this.netRippleSide;
-        if (this.goalPhaseTimer < 3.0) {
-          // Angle 1: Behind Goal Net low angle
-          _desiredCamPos.set(goalSide * (HALF_L + 7.5), 4.2, THREE.MathUtils.clamp(this.ball.z * 0.55, -8, 8));
-        } else if (this.goalPhaseTimer < 4.0) {
-          // Angle 2: Close Side Chase Angle
-          _desiredCamPos.set(this.ball.x - goalSide * 7.0, 3.8, THREE.MathUtils.clamp(this.ball.z + 11.5, -24, 28));
+        if (this.goalPhaseTimer < 7.75) {
+          // Angle 1: Behind scorer low TV shot
+          _desiredCamPos.set(this.ball.x - goalSide * 9.5, 4.4, THREE.MathUtils.clamp(this.ball.z + 9.5, -24, 28));
         } else {
-          // Angle 3: High Corner Tactical Replay
-          _desiredCamPos.set(this.ball.x + goalSide * 9.0, 14.5, -18.5);
+          // Angle 2: Side angle showing net ripple & cheering crowd
+          _desiredCamPos.set(goalSide * (HALF_L + 4.5), 3.6, THREE.MathUtils.clamp(this.ball.z + 11.5, -18, 22));
         }
         _desiredLookAt.set(this.ball.x, Math.max(0.6, this.ball.y), this.ball.z);
       }
@@ -5686,6 +6172,51 @@ export class FootballEngine {
       _camTarget.x = THREE.MathUtils.damp(_camTarget.x, _desiredLookAt.x, 5.2, dt);
       _camTarget.y = _desiredLookAt.y;
       _camTarget.z = THREE.MathUtils.damp(_camTarget.z, _desiredLookAt.z, 5.2, dt);
+      this.camera.position.copy(_camPos);
+      this.camera.lookAt(_camTarget);
+      return;
+    }
+
+    // 1B. Non-goal highlight replay camera (2 angles)
+    if (this.phase === 'paused_replay') {
+      const goalSide = this.ball.x >= 0 ? 1 : -1;
+      if (this.highlightReplayTimer < 2.5) {
+        _desiredCamPos.set(this.ball.x - goalSide * 9.0, 4.6, THREE.MathUtils.clamp(this.ball.z + 10.0, -24, 28));
+      } else {
+        _desiredCamPos.set(goalSide * (HALF_L + 5.0), 3.8, THREE.MathUtils.clamp(this.ball.z + 11.0, -18, 22));
+      }
+      _desiredLookAt.set(this.ball.x, Math.max(0.6, this.ball.y), this.ball.z);
+      _camPos.x = THREE.MathUtils.damp(_camPos.x, _desiredCamPos.x, 4.8, dt);
+      _camPos.y = THREE.MathUtils.damp(_camPos.y, _desiredCamPos.y, 4.8, dt);
+      _camPos.z = THREE.MathUtils.damp(_camPos.z, _desiredCamPos.z, 4.8, dt);
+      _camTarget.copy(_desiredLookAt);
+      this.camera.position.copy(_camPos);
+      this.camera.lookAt(_camTarget);
+      return;
+    }
+
+    // Corner kick camera: BEHIND the corner taker looking right into the pitch/box/teammates (FIFA style)!
+    if (this.phase === 'paused_corner' && this.activeSetPiece?.kind === 'corner') {
+      const sp = this.activeSetPiece;
+      const attackDir = this.getTeamAttackDir(sp.team);
+      const zSign = Math.sign(sp.z || 1);
+      const oppGoalX = attackDir * HALF_L;
+      _desiredCamPos.set(
+        sp.x + attackDir * 5.8,
+        5.4,
+        sp.z + zSign * 6.4
+      );
+      _desiredLookAt.set(
+        oppGoalX - attackDir * 10.5,
+        1.4,
+        0
+      );
+      _camPos.x = THREE.MathUtils.damp(_camPos.x, _desiredCamPos.x, 4.2, dt);
+      _camPos.y = THREE.MathUtils.damp(_camPos.y, _desiredCamPos.y, 4.2, dt);
+      _camPos.z = THREE.MathUtils.damp(_camPos.z, _desiredCamPos.z, 4.2, dt);
+      _camTarget.x = THREE.MathUtils.damp(_camTarget.x, _desiredLookAt.x, 4.8, dt);
+      _camTarget.y = THREE.MathUtils.damp(_camTarget.y, _desiredLookAt.y, 4.8, dt);
+      _camTarget.z = THREE.MathUtils.damp(_camTarget.z, _desiredLookAt.z, 4.8, dt);
       this.camera.position.copy(_camPos);
       this.camera.lookAt(_camTarget);
       return;
@@ -5706,35 +6237,71 @@ export class FootballEngine {
       return;
     }
 
-    // TV Broadcast Side Camera: pure smooth X tracking + smooth ~1s zoom from midfield (y=35, z=74) to box (y=24, z=52)
+    // Full-time exact FIFA cinematic sequence: 0-2s losing team -> 2-5s winning team -> 5-9s MOTM -> 9s+ summary wide shot
+    if (this.phase === 'paused_fulltime') {
+      const losingTeam: TeamId =
+        this.redScore === this.blueScore ? 'blue' : this.redScore > this.blueScore ? 'blue' : 'red';
+      const winningTeam: TeamId = losingTeam === 'red' ? 'blue' : 'red';
+      if (this.fulltimeSeqTimer < 2.0) {
+        const loser = this.players.find((p) => p.activeOnPitch && p.profile.team === losingTeam && p.profile.role !== 'GK');
+        const lx = loser?.x ?? 0;
+        const lz = loser?.z ?? 0;
+        _desiredCamPos.set(THREE.MathUtils.clamp(lx + 4.0, -40, 40), 3.6, THREE.MathUtils.clamp(lz + 7.5, -24, 30));
+        _desiredLookAt.set(lx, 1.0, lz);
+      } else if (this.fulltimeSeqTimer < 5.0) {
+        const winner = this.players.find((p) => p.activeOnPitch && p.profile.team === winningTeam && p.profile.role !== 'GK');
+        const wx = winner?.x ?? 0;
+        const wz = winner?.z ?? 0;
+        _desiredCamPos.set(THREE.MathUtils.clamp(wx - 4.0, -40, 40), 4.0, THREE.MathUtils.clamp(wz + 9.2, -24, 32));
+        _desiredLookAt.set(wx, 1.2, wz);
+      } else if (this.fulltimeSeqTimer < 9.0) {
+        const motm = this.players.find((p) => p.profile.id === this.motmPlayerId);
+        const mx = motm?.x ?? 0;
+        const mz = motm?.z ?? 0;
+        _desiredCamPos.set(mx + 2.2, 2.8, mz + 6.4);
+        _desiredLookAt.set(mx, 1.15, mz);
+      } else {
+        _desiredCamPos.set(0, 26, 36);
+        _desiredLookAt.set(0, 0, 0);
+      }
+      _camPos.x = THREE.MathUtils.damp(_camPos.x, _desiredCamPos.x, 3.8, dt);
+      _camPos.y = THREE.MathUtils.damp(_camPos.y, _desiredCamPos.y, 3.8, dt);
+      _camPos.z = THREE.MathUtils.damp(_camPos.z, _desiredCamPos.z, 3.8, dt);
+      _camTarget.x = THREE.MathUtils.damp(_camTarget.x, _desiredLookAt.x, 4.4, dt);
+      _camTarget.y = THREE.MathUtils.damp(_camTarget.y, _desiredLookAt.y, 4.4, dt);
+      _camTarget.z = THREE.MathUtils.damp(_camTarget.z, _desiredLookAt.z, 4.4, dt);
+      this.camera.position.copy(_camPos);
+      this.camera.lookAt(_camTarget);
+      return;
+    }
+
+    // TV Broadcast Side Camera: ~32m distance, ~45° angle, showing ~60% pitch & crisp 8-10 players!
     const nearBox = Math.abs(this.ball.x) > 22;
     this.autoCamBlend = THREE.MathUtils.damp(this.autoCamBlend, nearBox ? 1 : 0, 2.8, dt);
 
-    const pesBlend = this.cameraMode === 'pes' ? 1 : this.cameraMode === 'hybrid' ? this.autoCamBlend : this.autoCamBlend * 0.72;
+    const pesBlend = this.cameraMode === 'pes' ? 1 : this.cameraMode === 'hybrid' ? this.autoCamBlend : this.autoCamBlend * 0.65;
 
-    // Pure smooth X tracking centered horizontally on ball.x
-    const widePanX = THREE.MathUtils.clamp(this.ball.x * 0.64, -26.0, 26.0);
-    const attackPanX = THREE.MathUtils.clamp(this.ball.x * 0.82, -33.0, 33.0);
+    const widePanX = THREE.MathUtils.clamp(this.ball.x * 0.78, -32.0, 32.0);
+    const attackPanX = THREE.MathUtils.clamp(this.ball.x * 0.88, -38.0, 38.0);
     const panX = THREE.MathUtils.lerp(widePanX, attackPanX, pesBlend);
 
-    // Prevent bottom-touchline blind spot when ball is near +Z touchline
-    const bottomFactor = THREE.MathUtils.clamp((this.ball.z - 4.0) / 26.0, 0, 1);
+    const bottomFactor = THREE.MathUtils.clamp((this.ball.z - 2.0) / 26.0, 0, 1);
 
-    const wideY = 35.0 + bottomFactor * 6.5;
-    const boxY = (this.cameraMode === 'pes' ? 20.5 : 24.0) + bottomFactor * 5.5;
+    const wideY = 23.0 + bottomFactor * 3.0;
+    const boxY = (this.cameraMode === 'pes' ? 16.5 : 18.5) + bottomFactor * 2.5;
     const camY = THREE.MathUtils.lerp(wideY, boxY, pesBlend);
 
-    const wideZ = 74.0 + bottomFactor * 5.5;
-    const boxZ = (this.cameraMode === 'pes' ? 45.0 : 52.0) + bottomFactor * 5.5;
-    const camZ = THREE.MathUtils.lerp(wideZ, boxZ, pesBlend);
+    const wideOffsetZ = 28.0 + bottomFactor * 4.0;
+    const boxOffsetZ = (this.cameraMode === 'pes' ? 20.5 : 23.0) + bottomFactor * 3.5;
+    const camZOffset = THREE.MathUtils.lerp(wideOffsetZ, boxOffsetZ, pesBlend);
 
-    const lookZ = THREE.MathUtils.clamp(this.ball.z * 0.76, -18.0, 27.0);
-    const followSpeed = THREE.MathUtils.lerp(2.8, 3.8, pesBlend);
+    const lookZ = THREE.MathUtils.clamp(this.ball.z * 0.82, -20.0, 26.0);
+    const followSpeed = THREE.MathUtils.lerp(3.2, 4.2, pesBlend);
 
     _desiredCamPos.set(
-      THREE.MathUtils.clamp(panX, -34, 34),
-      THREE.MathUtils.clamp(camY, 18, 46),
-      THREE.MathUtils.clamp(camZ, 40, 82)
+      THREE.MathUtils.clamp(panX, -40, 40),
+      THREE.MathUtils.clamp(camY, 15.0, 28.0),
+      THREE.MathUtils.clamp(lookZ + camZOffset, 12.0, 56.0)
     );
     _desiredLookAt.set(panX, 0, lookZ);
 
@@ -5852,7 +6419,17 @@ export class FootballEngine {
       isChargingShoot: this.isChargingShoot,
       isChargingThrough: this.isChargingThrough,
       ballCarrierNameAr: carrier?.profile.nameAr ?? 'كرة حرة',
+      ballCarrierNumber: carrier?.profile.number ?? ctrl?.profile.number ?? 9,
+      ballCarrierStamina: carrier?.stamina ?? ctrl?.stamina ?? 1,
       ballCarrierTeam: carrier?.profile.team ?? null,
+      matchMode: this.launchConfig?.matchMode,
+      isBenchWatch: this.isBenchWatch,
+      coachStartMinute: this.coachStartMinute,
+      coachDecisionMessage: this.coachDecisionMessage,
+      userInjuryAlert: this.userInjuryAlert,
+      subOnBanner: this.subOnBanner,
+      fulltimeStage: this.phase === 'paused_fulltime' ? this.fulltimeStage : null,
+      motmOverlay: this.phase === 'paused_fulltime' ? this.motmOverlayCache : null,
       cameraMode: this.cameraMode,
       activeCameraLabel: this.activeCameraLabel,
       redSubsUsed: this.redSubsUsed,
@@ -5892,6 +6469,74 @@ export class FootballEngine {
       askSubUsed: this.askSubUsed,
       askSubFeedback: this.askSubFeedback,
       tifoActive: this.tifoTimer > 0,
+      ballState:
+        setPieceRed || owner?.profile.team === 'red'
+          ? 'attack'
+          : owner?.profile.team === 'blue' || (this.activeSetPiece?.team === 'blue')
+          ? 'defense'
+          : 'loose',
+      onWing: Math.abs(ctrl?.z ?? this.ball.z) > 16.5,
+      oppJustPassed: this.oppJustPassedTimer > 0,
+      cornerAimLabel: this.phase === 'paused_corner' ? this.cornerAimLabel : null,
+      coachSubSuggestion: this.coachSubSuggestion,
+      activeSubBanner: this.activeSubBanner,
+      redClubId: this.launchConfig?.redClubId,
+      blueClubId: this.launchConfig?.blueClubId,
+      redClubOvr: this.redClubOvr,
+      blueClubOvr: this.blueClubOvr,
+      blueRoster: this.players
+        .filter((p) => p.profile.team === 'blue')
+        .map((p) => ({
+          id: p.profile.id,
+          team: p.profile.team,
+          nameAr: p.profile.nameAr,
+          number: p.profile.number,
+          role: p.profile.role,
+          stamina: p.stamina,
+          activeOnPitch: p.activeOnPitch,
+          subbedOut: p.subbedOut,
+          injured: p.injured,
+          yellowCards: p.yellowCards,
+          redCarded: p.redCarded,
+        })),
+      entranceLineupVisible: this.phase === 'entrance' && this.entranceTimer >= 1.6 && this.entranceTimer < 7.4,
+      entranceLineupClosing: this.phase === 'entrance' && this.entranceTimer >= 6.8 && this.entranceTimer < 7.4,
+      roundNumber: this.launchConfig?.roundNumber ?? 1,
+      matchLeagueTitle: this.launchConfig?.matchLeagueTitle ?? 'الدوري المصري الممتاز',
+      celebrationBanner:
+        this.phase === 'paused_goal' && this.goalPhaseTimer < 5.0
+          ? {
+              scorerName: this.goalScorerNameSnap,
+              teamName: this.goalScoringTeam === 'red' ? this.redTeamName : this.blueTeamName,
+              minute: this.goalMinuteSnap,
+              scoreText: `${this.redTeamName} ${this.redScore}-${this.blueScore} ${this.blueTeamName}`,
+              isSiu: (this.launchConfig?.celebrationId ?? 'siuuu') === 'siuuu' || this.goalScoringTeam === 'blue',
+            }
+          : null,
+      replayState:
+        this.phase === 'paused_goal' && this.goalPhaseTimer >= 5.0
+          ? {
+              active: true,
+              kind: 'goal',
+              fadeBlack: this.goalPhaseTimer < 5.5,
+              angle: this.goalPhaseTimer < 7.75 ? 1 : 2,
+              cupTransition: this.goalPhaseTimer >= 10.0,
+              scorerName: this.goalScorerNameSnap,
+              minute: this.goalMinuteSnap,
+              scoreText: `${this.redTeamName} ${this.redScore}-${this.blueScore} ${this.blueTeamName}`,
+            }
+          : this.phase === 'paused_replay'
+          ? {
+              active: true,
+              kind: this.highlightReplayKind,
+              fadeBlack: this.highlightReplayTimer < 0.5 || this.highlightReplayTimer >= 4.5,
+              angle: this.highlightReplayTimer < 2.5 ? 1 : 2,
+              cupTransition: false,
+              scorerName: '',
+              minute: Math.max(1, Math.floor(this.matchSeconds / 60) + 1),
+              scoreText: `${this.redTeamName} ${this.redScore}-${this.blueScore} ${this.blueTeamName}`,
+            }
+          : null,
     });
   }
 

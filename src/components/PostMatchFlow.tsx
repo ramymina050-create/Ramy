@@ -1,8 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Award, CheckCircle2, Crown, Eye, Flame, Mic, Newspaper, Star, Timer, Trophy } from 'lucide-react';
+import {
+  applyPowerPointUpgrade,
+  formatMarketValueEur,
+  getUserFullAttributes,
+} from '../game/careerStore';
 import { CareerState } from '../game/careerTypes';
 import { menuMusic } from '../game/menuMusic';
 import { uiAudio } from '../game/uiAudio';
+import { ManOfTheMatchScene } from './ManOfTheMatchScene';
 
 interface PostMatchFlowProps {
   career: CareerState;
@@ -49,6 +55,114 @@ export const PostMatchFlow: React.FC<PostMatchFlowProps> = ({ career, onUpdateCa
     }, 1000);
     return () => window.clearInterval(id);
   }, [inPress, pressIndex, onUpdateCareer]);
+
+  // 0A. Man of the Match 5-second Trophy Scene (immediately after final whistle!)
+  if (career.pendingMotm) {
+    return (
+      <ManOfTheMatchScene
+        motm={career.pendingMotm}
+        onContinue={() => onUpdateCareer((c) => ({ ...c, pendingMotm: null }))}
+      />
+    );
+  }
+
+  // 0B. Star Rank-Up Celebration Modal
+  if (career.starCelebrationPending) {
+    const newStars = career.starCelebrationPending;
+    return (
+      <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/92 p-4 text-center text-white">
+        <div className="w-full max-w-md rounded-3xl border-4 border-amber-400 bg-gradient-to-b from-amber-950/70 via-neutral-950 to-neutral-950 p-6 shadow-[0_0_50px_rgba(251,191,36,0.65)]">
+          <div className="flex justify-center gap-1 text-4xl animate-bounce">
+            {Array.from({ length: newStars }).map((_, i) => (
+              <span key={i}>⭐</span>
+            ))}
+          </div>
+          <div className="mt-3 font-display text-2xl font-black text-amber-300">
+            🎉 بقيت {newStars} نجوم!
+          </div>
+          <p className="mt-2 text-xs font-bold text-neutral-200">
+            أصبحت أكثر شهرة وقوة — ستصلك عروض أفضل وراتب أعلى وجماهير أكثر!
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              uiAudio.playSuccess();
+              onUpdateCareer((c) => ({ ...c, starCelebrationPending: null }));
+            }}
+            className="mt-5 min-h-[44px] w-full rounded-xl bg-amber-400 text-sm font-black text-neutral-950 hover:bg-amber-300"
+          >
+            استمرار 🚀
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // 0C. Post-Match Power Point Upgrade + Market Value Toast!
+  if (pending && (career.powerPoints ?? 0) > 0 && !activeScout) {
+    const attrs = getUserFullAttributes(career);
+    const statItems: Array<{ key: 'pac' | 'sho' | 'pas' | 'dri' | 'def' | 'phy'; labelAr: string; val: number }> = [
+      { key: 'pac', labelAr: 'سرعة PAC', val: attrs.pac },
+      { key: 'sho', labelAr: 'تسديد SHO', val: attrs.sho },
+      { key: 'pas', labelAr: 'تمرير PAS', val: attrs.pas },
+      { key: 'dri', labelAr: 'مراوغة DRI', val: attrs.dri },
+      { key: 'def', labelAr: 'دفاع DEF', val: attrs.def },
+      { key: 'phy', labelAr: 'قوة PHY', val: attrs.phy ?? 60 },
+    ];
+    const delta = career.lastMarketValueDelta ?? 0;
+
+    return (
+      <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 text-white">
+        <div className="w-full max-w-lg rounded-3xl border-2 border-emerald-400 bg-neutral-950 p-5 shadow-2xl">
+          <div className="flex items-center justify-between border-b border-white/10 pb-3">
+            <div>
+              <div className="font-display text-lg font-black text-emerald-300">مكافأة الماتش ⚡</div>
+              <div className="text-xs font-bold text-neutral-300">
+                لديك <span className="font-mono-num text-amber-300">{career.powerPoints}</span> نقطة قوة لتطوير لاعبك!
+              </div>
+            </div>
+            {delta !== 0 && (
+              <div
+                className={`rounded-xl px-3 py-1 text-xs font-black ${
+                  delta > 0 ? 'bg-emerald-600/30 text-emerald-300' : 'bg-red-600/30 text-red-300'
+                }`}
+              >
+                💰 قيمتك {delta > 0 ? 'زادت' : 'انخفضت'}: {delta > 0 ? '+' : ''}
+                {formatMarketValueEur(Math.abs(delta))}
+              </div>
+            )}
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {statItems.map((s) => (
+              <button
+                key={s.key}
+                type="button"
+                onClick={() => {
+                  uiAudio.playBuy();
+                  onUpdateCareer((c) => applyPowerPointUpgrade(c, s.key));
+                }}
+                className="flex flex-col gap-1 rounded-xl border border-white/15 bg-neutral-900 p-2.5 text-right hover:border-emerald-400 hover:bg-emerald-950/30"
+              >
+                <div className="flex items-center justify-between text-xs font-black">
+                  <span className="text-white">{s.labelAr}</span>
+                  <span className="font-mono-num text-emerald-300">
+                    {s.val} <span className="text-amber-300">+1</span>
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-800">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                    style={{ width: `${Math.min(100, s.val)}%` }}
+                  />
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // 1. POST-MATCH FLOW (Scout -> Press Conference -> Morning Newspaper)
   if (pending) {

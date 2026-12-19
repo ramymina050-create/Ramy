@@ -3,14 +3,18 @@ import { CreatePlayerScreen } from './components/CreatePlayerScreen';
 import { LoadingScreen } from './components/LoadingScreen';
 import { MainMenuScreen } from './components/MainMenuScreen';
 import { MatchHUD } from './components/MatchHUD';
+import { OnlineLobbyScreen, OnlineMatchFoundPayload } from './components/OnlineLobbyScreen';
+import { PreMatchVSScreen } from './components/PreMatchVSScreen';
 import { matchAudio } from './game/audio';
 import {
   CLUB_REAL_ROSTERS,
+  computeClubRating,
   CWC_CLUB_ROSTERS,
   DEFAULT_YOUTH_ROSTER,
   EGYPT_NATIONAL_SQUAD,
   EUROPE_CLUBS_SEED,
   finalizeCreatedPlayer,
+  getCoachMatchDecision,
   getSeasonalWeather,
   getUserOvr,
   isBigTifoMatch,
@@ -31,7 +35,7 @@ import { menuMusic } from './game/menuMusic';
 import { uiAudio } from './game/uiAudio';
 import { CameraMode, MatchLaunchConfig, MatchStats } from './game/types';
 
-type AppScreen = 'loading' | 'create_player' | 'menu' | 'sponsor_ad' | 'match';
+type AppScreen = 'loading' | 'create_player' | 'menu' | 'online_lobby' | 'prematch_vs' | 'sponsor_ad' | 'match';
 
 interface MatchContextState {
   opponentClubId: string;
@@ -84,8 +88,12 @@ const INITIAL_STATS: MatchStats = {
   redMaxPhases: 3,
   blueSubsUsed: 0,
   bluePhasesUsed: 0,
-  redTeamName: 'نادي الناشئين',
-  blueTeamName: 'النادي الأهلي',
+  redTeamName: 'النادي الأهلي',
+  blueTeamName: 'نادي الزمالك',
+  redClubId: 'club_ahly',
+  blueClubId: 'club_zamalek',
+  redClubOvr: 81,
+  blueClubOvr: 80,
   redRoster: [],
   miniMapEntities: [],
   weather: 'sunny',
@@ -100,6 +108,12 @@ const INITIAL_STATS: MatchStats = {
   askSubFeedback: null,
   tifoActive: false,
   jumbotronGoalOverlay: null,
+  ballState: 'loose',
+  onWing: false,
+  oppJustPassed: false,
+  cornerAimLabel: null,
+  coachSubSuggestion: null,
+  activeSubBanner: null,
 };
 
 function fameTierToNumeric(tier: FameTier): number {
@@ -192,15 +206,20 @@ export default function App() {
       matchAudio.unlock();
       matchRecordedRef.current = false;
       setMatchContext({ opponentClubId, mode, opponentNameOverride, opponentOvrOverride });
-      if (careerRef.current.activeSponsor?.showPreMatchAd5s) {
-        setAdSecondsLeft(5);
-        setScreen('sponsor_ad');
-      } else {
-        setScreen('match');
-      }
+      setScreen('prematch_vs');
     },
     []
   );
+
+  const handleConfirmStartMatch = useCallback(() => {
+    matchAudio.unlock();
+    if (careerRef.current.activeSponsor?.showPreMatchAd5s) {
+      setAdSecondsLeft(5);
+      setScreen('sponsor_ad');
+    } else {
+      setScreen('match');
+    }
+  }, []);
 
   useEffect(() => {
     if (screen !== 'sponsor_ad') return;
@@ -323,9 +342,34 @@ export default function App() {
       ctx.opponentClubId === 'club_zamalek' ||
       ctx.opponentClubId.startsWith('eu_');
 
+    const redClubRating = computeClubRating(currentCareer, myClub.id);
+    const blueClubRating = ctx.opponentOvrOverride ?? computeClubRating(currentCareer, oppClub.id);
+
+    const coachDecision =
+      ctx.mode === 'online'
+        ? { decision: 'starter' as const, startMinute: 1, messageAr: 'مباراة أونلاين — أنت في التشكيل الأساسي!' }
+        : getCoachMatchDecision(currentCareer);
+
     const launchConfig: MatchLaunchConfig = {
       redTeamName: isNational ? 'منتخب مصر' : myClub.nameAr,
       blueTeamName: ctx.opponentNameOverride ?? oppClub.nameAr,
+      redClubId: isNational ? 'egypt_nt' : myClub.id,
+      blueClubId: ctx.opponentClubId,
+      redClubOvr: redClubRating,
+      blueClubOvr: blueClubRating,
+      roundNumber: currentCareer.currentRound,
+      matchLeagueTitle:
+        ctx.mode === 'online'
+          ? 'مباراة أونلاين 1v1'
+          : ctx.mode === 'cup'
+          ? 'كأس مصر'
+          : ctx.mode === 'national'
+          ? 'منتخب مصر'
+          : ctx.mode === 'caf'
+          ? 'دوري أبطال أفريقيا'
+          : ctx.mode === 'cwc'
+          ? 'كأس العالم للأندية'
+          : 'الدوري المصري الممتاز',
       redKit: { ...equippedKit, clubTag: isNational ? 'مصر' : myClub.shortAr },
       blueKit: oppKit,
       userPlayer: {
@@ -352,6 +396,10 @@ export default function App() {
       scoutInfo: scoutWatching ? { coachNameAr: 'كارلو أنشيلوتي', clubNameAr: 'ريال مدريد' } : null,
       refStrictMode: currentCareer.refereeStrictNextMatch,
       userTiredPenalty: currentCareer.isTired,
+      userFitnessPct: currentCareer.fitnessPct ?? 85,
+      userInjuredOut: coachDecision.decision === 'injured_out',
+      coachStartDecision: coachDecision.decision,
+      coachDecisionMessage: coachDecision.messageAr,
       userOvr: getUserOvr(currentCareer),
       isNightMatch,
       progressionLevel: currentCareer.progressionLevel ?? 1,
@@ -555,6 +603,11 @@ export default function App() {
   }, []);
   const handleSwitchPlayer = useCallback(() => engineRef.current?.triggerSwitchPlayer(), []);
   const handleSlideTackle = useCallback(() => engineRef.current?.triggerSlideTackleAction(), []);
+  const handleCrossBall = useCallback(() => engineRef.current?.triggerCrossBall(), []);
+  const handleClearBall = useCallback(() => engineRef.current?.triggerClearBall(), []);
+  const handleRespondCoachSub = useCallback((accept: boolean) => {
+    engineRef.current?.respondToCoachSubSuggestion(accept);
+  }, []);
   const handleCameraMode = useCallback(
     (mode: CameraMode) => {
       engineRef.current?.setCameraMode(mode);
@@ -604,6 +657,35 @@ export default function App() {
     }
     setScreen('menu');
   }, []);
+  const handleForfeitMatch = useCallback(() => {
+    const engine = engineRef.current;
+    if (engine) {
+      engine.forfeitMatch();
+    } else if (!matchRecordedRef.current) {
+      matchRecordedRef.current = true;
+      const ctx = matchContextRef.current;
+      setCareer((prev) =>
+        recordCareerMatchResult(prev, ctx.opponentClubId, 0, 3, 0, {
+          matchMode: ctx.mode,
+          opponentNameOverride: ctx.opponentNameOverride,
+        })
+      );
+    }
+    setScreen('menu');
+  }, []);
+  const handleSkipBenchWatch = useCallback(() => {
+    engineRef.current?.skipBenchWatch();
+  }, []);
+  const handleOnlineMatchReady = useCallback((payload: OnlineMatchFoundPayload) => {
+    matchRecordedRef.current = false;
+    setMatchContext({
+      opponentClubId: payload.opponentClubId,
+      mode: 'online',
+      opponentNameOverride: `${payload.opponentName} (${payload.opponentClubName})`,
+      opponentOvrOverride: payload.opponentOvr,
+    });
+    setScreen('match');
+  }, []);
   const handleRestartMatch = useCallback(() => {
     matchRecordedRef.current = false;
     engineRef.current?.restartMatch();
@@ -624,8 +706,8 @@ export default function App() {
           initialPlayer={career.player}
           language={career.language}
           onChangeLanguage={(lang) => updateCareer((c) => ({ ...c, language: lang }))}
-          onComplete={(created) => {
-            setCareer((prev) => finalizeCreatedPlayer(prev, created));
+          onComplete={(created, startingClubId) => {
+            setCareer((prev) => finalizeCreatedPlayer(prev, created, startingClubId));
             setScreen('menu');
           }}
         />
@@ -636,7 +718,28 @@ export default function App() {
           career={career}
           onUpdateCareer={updateCareer}
           onLaunchMatch={handleLaunchMatch}
+          onOpenOnline={() => setScreen('online_lobby')}
           onEditPlayer={() => setScreen('create_player')}
+        />
+      )}
+
+      {screen === 'online_lobby' && (
+        <OnlineLobbyScreen
+          career={career}
+          onCancel={() => setScreen('menu')}
+          onMatchReady={handleOnlineMatchReady}
+        />
+      )}
+
+      {screen === 'prematch_vs' && (
+        <PreMatchVSScreen
+          career={career}
+          opponentClubId={matchContext.opponentClubId}
+          matchMode={matchContext.mode}
+          opponentNameOverride={matchContext.opponentNameOverride}
+          opponentOvrOverride={matchContext.opponentOvrOverride}
+          onStartMatch={handleConfirmStartMatch}
+          onCancel={() => setScreen('menu')}
         />
       )}
 
@@ -692,11 +795,16 @@ export default function App() {
             onTeamPressChange={handleTeamPressChange}
             onSwitchPlayer={handleSwitchPlayer}
             onSlideTackle={handleSlideTackle}
+            onCrossBall={handleCrossBall}
+            onClearBall={handleClearBall}
+            onRespondCoachSub={handleRespondCoachSub}
             onCameraMode={handleCameraMode}
             onTogglePause={handleTogglePause}
             onConfirmSubs={handleConfirmSubs}
             onAskSub={handleAskSub}
             onFinishMatchNow={handleFinishMatchNow}
+            onForfeitMatch={handleForfeitMatch}
+            onSkipBenchWatch={handleSkipBenchWatch}
             onRestartMatch={handleRestartMatch}
             onResumeStart={handleResumeStart}
             onExitToMenu={handleExitToMenu}

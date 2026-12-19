@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CreatedPlayer, StoreBootItem } from './careerTypes';
 import { KitColors } from './types';
+import { drawClubCrestOnCanvas } from './clubCrestCanvas';
 
 export interface MenuShowcaseRig {
   root: THREE.Group;
@@ -228,28 +229,11 @@ function createJerseyTexture(
   // At u=0.81, theta=2.12PI => sin(theta) > 0 (x > 0, player's LEFT chest!).
   const badgeX = 832;
   const badgeY = 235;
-  ctx.beginPath();
-  ctx.moveTo(badgeX - 30, badgeY - 30);
-  ctx.lineTo(badgeX + 30, badgeY - 30);
-  ctx.lineTo(badgeX + 30, badgeY + 12);
-  ctx.quadraticCurveTo(badgeX, badgeY + 46, badgeX, badgeY + 46);
-  ctx.quadraticCurveTo(badgeX - 30, badgeY + 46, badgeX - 30, badgeY + 12);
-  ctx.closePath();
-  ctx.fillStyle = '#111827';
-  ctx.fill();
-  ctx.lineWidth = 5;
-  ctx.strokeStyle = '#facc15';
-  ctx.stroke();
-
-  // Star + Eagle/Crown inside badge
-  ctx.fillStyle = '#facc15';
-  ctx.font = 'bold 28px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('★', badgeX, badgeY - 6);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 14px Cairo, sans-serif';
-  ctx.fillText(kit.clubTag?.slice(0, 6) || 'مصر', badgeX, badgeY + 18);
+  drawClubCrestOnCanvas(ctx, badgeX, badgeY, 82, {
+    teamName: kit.clubTag || 'مصر',
+    primaryHex: kit.primaryHex,
+    trimHex: kit.trimHex,
+  });
 
   // Small manufacturer emblem on right chest (x = 704)
   ctx.fillStyle = trimHex;
@@ -802,6 +786,30 @@ export function buildMenuShowcasePlayer(params: {
   leftUpperArm.castShadow = true;
   leftShoulder.add(leftUpperArm);
 
+  // Bright yellow Captain Armband with crisp "C" on left upper arm (FIFA hero identity!)
+  const bandCanvas = document.createElement('canvas');
+  bandCanvas.width = 256;
+  bandCanvas.height = 64;
+  const bandCtx = bandCanvas.getContext('2d')!;
+  bandCtx.fillStyle = '#facc15';
+  bandCtx.fillRect(0, 0, 256, 64);
+  bandCtx.fillStyle = '#111827';
+  bandCtx.fillRect(0, 0, 256, 8);
+  bandCtx.fillRect(0, 56, 256, 8);
+  bandCtx.font = '900 44px Arial, sans-serif';
+  bandCtx.textAlign = 'center';
+  bandCtx.textBaseline = 'middle';
+  bandCtx.fillText('C', 64, 34);
+  bandCtx.fillText('C', 192, 34);
+  const bandTex = new THREE.CanvasTexture(bandCanvas);
+  bandTex.colorSpace = THREE.SRGBColorSpace;
+  const bandGeo = new THREE.CylinderGeometry(0.052, 0.05, 0.052, 20);
+  const bandMat = new THREE.MeshStandardMaterial({ map: bandTex, roughness: 0.55, metalness: 0.05 });
+  const captainBand = new THREE.Mesh(bandGeo, bandMat);
+  captainBand.position.y = -0.175;
+  leftShoulder.add(captainBand);
+  disposables.push(bandTex, bandGeo, bandMat);
+
   const leftElbow = new THREE.Group();
   leftElbow.position.set(0, -0.285, 0);
   leftElbow.rotation.x = -0.24;
@@ -918,16 +926,137 @@ export function buildMenuShowcasePlayer(params: {
     kneeGroup.add(boot);
   }
 
-  // ---- ANIMATION LOOP (Breathing Chest, Gentle Head Confidence, Eye Blink every 4s) ----
-  const animate = (elapsed: number) => {
-    const breath = Math.sin(elapsed * 2.1);
-    chestGroup.scale.set(1 + breath * 0.015, 1 + breath * 0.012, 1 + breath * 0.024);
-    upperBody.position.y = 0.90 + breath * 0.004;
-    headGroup.rotation.y = Math.sin(elapsed * 0.65) * 0.045;
-    headGroup.rotation.x = Math.sin(elapsed * 1.1) * 0.02;
+  // Keep references to both legs so the idle loop can perform realistic leg-stretch warmup & small jump!
+  const legRefs: Array<{ legRoot: THREE.Group; kneeGroup: THREE.Group; side: -1 | 1 }> = [];
+  for (const child of root.children) {
+    if (child instanceof THREE.Group && Math.abs(Math.abs(child.position.x) - 0.115) < 0.01) {
+      const knee = child.children.find((c) => c instanceof THREE.Group) as THREE.Group | undefined;
+      if (knee) {
+        legRefs.push({ legRoot: child, kneeGroup: knee, side: child.position.x > 0 ? 1 : -1 });
+      }
+    }
+  }
+  const rightLeg = legRefs.find((l) => l.side === -1);
+  const leftLeg = legRefs.find((l) => l.side === 1);
 
-    // Subtle idle relax sway on left relaxed arm
-    leftShoulder.rotation.z = 0.13 + Math.sin(elapsed * 1.7) * 0.018;
+  // ---- 8-SECOND FIFA IDLE ANIMATION LOOP (Never frozen, real human presence!) ----
+  const animate = (elapsed: number) => {
+    const breath = Math.sin(elapsed * 2.2);
+    chestGroup.scale.set(1 + breath * 0.018, 1 + breath * 0.014, 1 + breath * 0.026);
+
+    const t = elapsed % 8.0;
+
+    // Default neutral targets
+    let targetLSz = 0.56;
+    let targetLSx = 0.08;
+    let targetLEz = -1.12;
+    let targetLEx = -0.24;
+
+    let targetRSz = -0.56;
+    let targetRSx = 0.08;
+    let targetREz = 1.12;
+    let targetREx = -0.24;
+
+    let targetHeadY = 0;
+    let targetHeadX = 0;
+    let targetHeadZ = 0;
+    let targetBodyX = 0;
+    let targetRootY = 0;
+    let targetRightLegX = 0.05;
+    let targetRightKneeX = -0.04;
+    let targetLeftLegX = -0.08;
+    let targetLeftKneeX = 0.08;
+
+    if (t < 2.0) {
+      // 0-2s: Hands on both waists, scans left -> right confidently
+      targetHeadY = Math.sin((t / 2.0) * Math.PI * 2) * 0.24;
+      targetHeadX = Math.sin(t * 2.2) * 0.04;
+    } else if (t < 4.0) {
+      // 2-4s: Claps both hands twice in front of chest, smiles & bounces
+      const ct = t - 2.0;
+      const clapWave = Math.abs(Math.sin(ct * Math.PI * 2));
+      targetLSz = 0.22 - clapWave * 0.14;
+      targetLSx = -0.95;
+      targetLEz = -0.65 - (1 - clapWave) * 0.25;
+      targetLEx = -0.55;
+
+      targetRSz = -0.22 + clapWave * 0.14;
+      targetRSx = -0.95;
+      targetREz = 0.65 + (1 - clapWave) * 0.25;
+      targetREx = -0.55;
+
+      targetHeadX = -0.05 + clapWave * 0.06;
+      targetHeadY = Math.sin(ct * Math.PI) * 0.08;
+      targetRootY = Math.abs(Math.sin(ct * Math.PI * 2)) * 0.018;
+    } else if (t < 6.0) {
+      // 4-6s: Holds right leg behind back to stretch quad (warm-up!)
+      const st = Math.sin(((t - 4.0) / 2.0) * Math.PI);
+      targetRightLegX = 0.05 + st * 0.42;
+      targetRightKneeX = -0.04 + st * 1.55;
+      targetRSz = -0.18;
+      targetRSx = 0.65 * st;
+      targetREz = 0.25;
+      targetREx = -0.25 * st;
+      targetLSz = 0.58 + st * 0.22; // balance arm out
+      targetLEz = -0.25;
+      targetBodyX = st * 0.1;
+      targetHeadX = st * 0.08;
+    } else {
+      // 6-8s: Stretches arms high up, neck roll left+right, then 1 small jump!
+      const ut = t - 6.0;
+      if (ut < 1.25) {
+        const lift = Math.sin((ut / 1.25) * Math.PI);
+        targetLSz = 2.75 * lift + 0.35 * (1 - lift);
+        targetRSz = -2.75 * lift - 0.35 * (1 - lift);
+        targetLEz = -0.15;
+        targetREz = 0.15;
+        targetLSx = -0.15;
+        targetRSx = -0.15;
+        targetHeadZ = Math.sin((ut / 1.25) * Math.PI * 2) * 0.18;
+        targetHeadX = -0.08 * lift;
+      } else {
+        // Small athletic hop ready for kickoff!
+        const jt = (ut - 1.25) / 0.75;
+        const hop = Math.sin(jt * Math.PI);
+        targetRootY = hop * 0.16;
+        targetLeftLegX = -0.08 - hop * 0.22;
+        targetLeftKneeX = 0.08 + hop * 0.44;
+        targetRightLegX = 0.05 - hop * 0.22;
+        targetRightKneeX = -0.04 + hop * 0.44;
+        targetLSz = 0.52;
+        targetRSz = -0.52;
+        targetLEz = -0.85;
+        targetREz = 0.85;
+      }
+    }
+
+    const k = 0.14;
+    leftShoulder.rotation.z = THREE.MathUtils.lerp(leftShoulder.rotation.z, targetLSz, k);
+    leftShoulder.rotation.x = THREE.MathUtils.lerp(leftShoulder.rotation.x, targetLSx, k);
+    leftElbow.rotation.z = THREE.MathUtils.lerp(leftElbow.rotation.z, targetLEz, k);
+    leftElbow.rotation.x = THREE.MathUtils.lerp(leftElbow.rotation.x, targetLEx, k);
+
+    rightShoulder.rotation.z = THREE.MathUtils.lerp(rightShoulder.rotation.z, targetRSz, k);
+    rightShoulder.rotation.x = THREE.MathUtils.lerp(rightShoulder.rotation.x, targetRSx, k);
+    rightElbow.rotation.z = THREE.MathUtils.lerp(rightElbow.rotation.z, targetREz, k);
+    rightElbow.rotation.x = THREE.MathUtils.lerp(rightElbow.rotation.x, targetREx, k);
+
+    headGroup.rotation.y = THREE.MathUtils.lerp(headGroup.rotation.y, targetHeadY, k);
+    headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, targetHeadX, k);
+    headGroup.rotation.z = THREE.MathUtils.lerp(headGroup.rotation.z, targetHeadZ, k);
+
+    upperBody.rotation.x = THREE.MathUtils.lerp(upperBody.rotation.x, targetBodyX, k);
+    upperBody.position.y = 0.90 + breath * 0.005;
+    root.position.y = THREE.MathUtils.lerp(root.position.y, targetRootY, 0.22);
+
+    if (rightLeg) {
+      rightLeg.legRoot.rotation.x = THREE.MathUtils.lerp(rightLeg.legRoot.rotation.x, targetRightLegX, k);
+      rightLeg.kneeGroup.rotation.x = THREE.MathUtils.lerp(rightLeg.kneeGroup.rotation.x, targetRightKneeX, k);
+    }
+    if (leftLeg) {
+      leftLeg.legRoot.rotation.x = THREE.MathUtils.lerp(leftLeg.legRoot.rotation.x, targetLeftLegX, k);
+      leftLeg.kneeGroup.rotation.x = THREE.MathUtils.lerp(leftLeg.kneeGroup.rotation.x, targetLeftKneeX, k);
+    }
 
     // Natural eye blink every ~4.0 seconds (closes smoothly for 0.16s)
     const blinkCycle = elapsed % 4.0;

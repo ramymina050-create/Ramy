@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BootColor, PlayerProfile } from './types';
+import { drawClubCrestOnCanvas } from './clubCrestCanvas';
 
 export interface HumanoidRig {
   root: THREE.Group;
@@ -75,26 +76,25 @@ function createJerseyTexture(
     ctx.fillStyle = '#ef4444';
     ctx.fillRect(frontX + 18, 114, 24, 10);
   } else {
-    // Left chest crest (Egypt flag crest if National Team, gold shield otherwise)
-    if (isEgyptNational) {
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(frontX + 26, 106, 36, 11);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(frontX + 26, 117, 36, 11);
-      ctx.fillStyle = '#111827';
-      ctx.fillRect(frontX + 26, 128, 36, 11);
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(frontX + 26, 106, 36, 33);
-    } else {
-      ctx.fillStyle = '#fbbf24';
-      ctx.beginPath();
-      ctx.arc(frontX + 43, 122, 17, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    }
+    // Subtle athletic fabric vertical knit & diagonal wrinkle highlights
+    ctx.fillStyle = 'rgba(255,255,255,0.035)';
+    for (let sx = 0; sx < 512; sx += 24) ctx.fillRect(sx, 0, 10, 512);
+    ctx.strokeStyle = 'rgba(0,0,0,0.06)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(frontX - 54, 150);
+    ctx.quadraticCurveTo(frontX, 178, frontX + 54, 148);
+    ctx.moveTo(frontX - 48, 285);
+    ctx.quadraticCurveTo(frontX, 310, frontX + 48, 280);
+    ctx.stroke();
+
+    // Exact matching club crest on left chest!
+    drawClubCrestOnCanvas(ctx, frontX + 43, 122, 42, {
+      clubId: isEgyptNational ? 'egypt' : undefined,
+      teamName: isEgyptNational ? 'منتخب مصر' : clubTag,
+      primaryHex,
+      trimHex,
+    });
 
     if (number !== null) {
       ctx.textAlign = 'center';

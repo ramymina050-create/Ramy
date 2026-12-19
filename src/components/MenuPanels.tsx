@@ -23,6 +23,7 @@ import {
   buyStoreClubInfraItem,
   buyStoreKit,
   buyStoreTrainingItem,
+  CELEBRATION_OPTIONS,
   EUROPE_CLUBS_SEED,
   getCareerUnlocks,
   getEligibleClubsForLevel,
@@ -464,13 +465,12 @@ export const MenuPanels: React.FC<MenuPanelsProps> = ({
                           }`}
                         >
                           <div className="flex min-w-0 items-center gap-2">
-                            <span
-                              className="h-4 w-4 shrink-0 rounded-full border border-white/40"
-                              style={{ backgroundColor: club.kit.primaryHex }}
-                            />
+                            <ClubBadge clubId={club.id} clubName={club.nameAr} size={30} className="shrink-0" />
                             <span className="truncate text-xs font-bold">{club.nameAr}</span>
                           </div>
-                          <span className="font-mono-num text-[11px] font-black text-amber-300">{club.ovr}</span>
+                          <span className="font-mono-num shrink-0 rounded-lg bg-amber-500/20 px-2 py-0.5 text-sm font-black text-amber-300">
+                            {club.ovr}
+                          </span>
                         </button>
                       );
                     })}
@@ -818,7 +818,10 @@ export const MenuPanels: React.FC<MenuPanelsProps> = ({
                             <td className="px-2.5 py-1.5">
                               <div className="flex items-center gap-2">
                                 <ClubBadge clubId={club.id} clubName={club.nameAr} size={24} />
-                                <span>{isAr ? club.nameAr : club.nameEn}</span>
+                                <span>
+                                  {isAr ? club.nameAr : club.nameEn}{' '}
+                                  <span className="font-mono-num text-amber-300">- {club.ovr}</span>
+                                </span>
                               </div>
                             </td>
                             <td className="font-mono-num px-2 py-1.5 text-center">{club.played}</td>
@@ -1701,6 +1704,36 @@ export const MenuPanels: React.FC<MenuPanelsProps> = ({
                   >
                     {career.vibrationEnabled ? (isAr ? 'مفعل' : 'On') : isAr ? 'معطل' : 'Off'}
                   </button>
+                </div>
+
+                {/* Celebration Selector (Default: SIU - Cristiano) */}
+                <div className="rounded-xl border border-amber-400/30 bg-neutral-900 p-3">
+                  <div className="mb-2 text-xs font-extrabold text-amber-300">
+                    {isAr ? 'احتفالية الهدف (Celebration)' : 'Goal Celebration'}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                    {CELEBRATION_OPTIONS.map((cel) => {
+                      const active = (career.celebrationId ?? 'siuuu') === cel.id;
+                      return (
+                        <button
+                          key={cel.id}
+                          type="button"
+                          onClick={() => {
+                            uiAudio.playClick();
+                            onUpdateCareer((p) => ({ ...p, celebrationId: cel.id }));
+                          }}
+                          className={`rounded-lg border px-2 py-1.5 text-right text-[11px] font-black transition-colors ${
+                            active
+                              ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                              : 'border-white/10 bg-neutral-950 text-neutral-300 hover:bg-neutral-800'
+                          }`}
+                        >
+                          <span className="ml-1">{cel.icon}</span>
+                          {isAr ? cel.nameAr : cel.nameEn}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 

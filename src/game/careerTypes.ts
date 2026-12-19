@@ -1,4 +1,13 @@
-import { BootColor, CameraMode, GoalCelebrationId, HairStyle, KitColors, SkinTone, WeatherType } from './types';
+import {
+  BootColor,
+  CameraMode,
+  GoalCelebrationId,
+  HairStyle,
+  KitColors,
+  PlayerRole,
+  SkinTone,
+  WeatherType,
+} from './types';
 
 export type CareerPosition = 'FW' | 'MF' | 'DF' | 'GK';
 export type PreferredFoot = 'right' | 'left';
@@ -22,6 +31,7 @@ export interface PlayerAttributes {
   dri: number;
   def: number;
   gk: number;
+  phy?: number;
   ovr: number;
 }
 
@@ -215,7 +225,7 @@ export interface NewsArticle {
   headlineEn: string;
   bodyAr: string;
   bodyEn: string;
-  tag: 'hattrick' | 'derby' | 'coach' | 'low' | 'cup' | 'national' | 'normal';
+  tag: 'hattrick' | 'derby' | 'coach' | 'low' | 'cup' | 'national' | 'normal' | 'transfer';
 }
 
 export interface CoachMessage {
@@ -621,6 +631,46 @@ export interface CareerState {
   matchesSinceLastOffer: number;
   clubOfferOrderTier: 'medium' | 'pyramids' | 'giants';
 
+  // Real Club Ratings & AI Coach Transfers
+  clubBudgets?: Record<string, number>;
+  clubSquadPlayers?: Record<string, ClubSquadPlayer[]>;
+  clubTransfersLog?: string[];
+  previousUserClubRating?: number;
+  lastCoachWindowRound?: number;
+
+  // Market Value, Stars, Power Points & MOTM Progression
+  marketValueEur?: number;
+  marketValueHistory?: number[];
+  lastMarketValueDelta?: number;
+  powerPoints?: number;
+  powerUpgrades?: {
+    pac: number;
+    sho: number;
+    pas: number;
+    dri: number;
+    def: number;
+    phy: number;
+  };
+  starProgress?: number;
+  previousStars?: number;
+  starCelebrationPending?: number | null;
+  matchesWithoutGoal?: number;
+  specialBoostNextMatch?: {
+    labelAr: string;
+    stat: 'pac' | 'sho' | 'pas' | 'dri' | 'def' | 'phy';
+    amount: number;
+  } | null;
+  pendingMotm?: MotmSummary | null;
+
+  // Fitness, Injury & Coach Decision System
+  fitnessPct?: number; // 0..100
+  injuryNameAr?: string | null;
+  injurySeverity?: 'none' | 'light' | 'medium' | 'severe';
+  lastMatchRating?: number;
+  consecutiveBenchMatches?: number;
+  onlinePoints?: number;
+  onlineRankTier?: 'bronze' | 'silver' | 'gold' | 'platinum';
+
   // Settings & Shop
   formation: FormationId;
   cameraMode: CameraMode;
@@ -649,3 +699,32 @@ export interface CareerState {
   dailyShopSeedDate: string;
   dailyShopClaimedIds: string[];
 }
+
+export interface ClubSquadPlayer {
+  id: string;
+  nameAr: string;
+  number: number;
+  role: PlayerRole;
+  ovr: number;
+  isCaptain?: boolean;
+  isBought?: boolean;
+}
+
+export interface MotmSummary {
+  nameAr: string;
+  clubNameAr: string;
+  clubId: string;
+  playerNumber: number;
+  isUser: boolean;
+  goals: number;
+  assists: number;
+  rating: number;
+  points: number;
+  sponsorName: string;
+  valueDeltaEur: number;
+  powerPointsEarned: number;
+  coinsEarned: number;
+  starGain: number;
+  upgradedHint?: string;
+}
+

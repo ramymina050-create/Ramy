@@ -2,11 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Check, Dices, Minus, Plus, Settings, Shield } from 'lucide-react';
 import {
   computePlayerAttributes,
+  EGYPTIAN_CLUBS_SEED,
   HAIR_OPTIONS,
   NATIONALITIES,
   SKIN_TONES,
   STORE_KITS,
 } from '../game/careerStore';
+import { ClubBadge } from '../game/clubBadges';
 import { CareerPosition, CreatedPlayer, LanguageMode } from '../game/careerTypes';
 import { PlayerPreview3D } from './PlayerPreview3D';
 
@@ -14,7 +16,7 @@ interface CreatePlayerScreenProps {
   initialPlayer: CreatedPlayer;
   language: LanguageMode;
   onChangeLanguage: (lang: LanguageMode) => void;
-  onComplete: (player: CreatedPlayer) => void;
+  onComplete: (player: CreatedPlayer, startingClubId: string) => void;
 }
 
 const POSITIONS: Array<{
@@ -36,10 +38,25 @@ export const CreatePlayerScreen: React.FC<CreatePlayerScreenProps> = ({
   onChangeLanguage,
   onComplete,
 }) => {
-  const [draft, setDraft] = useState<CreatedPlayer>({ ...initialPlayer });
+  const STARTER_CLUB_IDS = useMemo(() => ['club_kahraba', 'club_wadi_degla', 'club_mahalla'], []);
+  const starterClubs = useMemo(
+    () => EGYPTIAN_CLUBS_SEED.filter((c) => STARTER_CLUB_IDS.includes(c.id)),
+    [STARTER_CLUB_IDS]
+  );
+  const [draft, setDraft] = useState<CreatedPlayer>({
+    ...initialPlayer,
+    age: initialPlayer.age || 17,
+    jerseyNumber: 30,
+  });
+  const [startingClubId, setStartingClubId] = useState<string>('club_kahraba');
   const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4>(1);
   const [hairPageOffset, setHairPageOffset] = useState(0);
   const [showQuickSettings, setShowQuickSettings] = useState(false);
+
+  const selectedClub = useMemo(
+    () => starterClubs.find((c) => c.id === startingClubId) ?? starterClubs[0] ?? EGYPTIAN_CLUBS_SEED[0],
+    [starterClubs, startingClubId]
+  );
 
   const isAr = language === 'ar';
   const attrs = useMemo(() => computePlayerAttributes(draft), [draft]);
@@ -67,14 +84,14 @@ export const CreatePlayerScreen: React.FC<CreatePlayerScreenProps> = ({
       nationalityCode: nat.code,
       nationalityAr: nat.ar,
       nationalityEn: nat.en,
-      age: 17 + Math.floor(Math.random() * 11),
+      age: 17,
       preferredFoot: Math.random() > 0.28 ? 'right' : 'left',
       position: pos,
       skinTone: skin,
       hairStyle: hair.id,
       hairColor: hair.color,
       heightCm: 168 + Math.floor(Math.random() * 25),
-      jerseyNumber: 1 + Math.floor(Math.random() * 98),
+      jerseyNumber: 30,
     });
   };
 
@@ -188,8 +205,8 @@ export const CreatePlayerScreen: React.FC<CreatePlayerScreenProps> = ({
           <div className="relative min-h-[210px] flex-1">
             <PlayerPreview3D
               player={draft}
-              kit={STORE_KITS[0].kit}
-              clubTag={isAr ? 'الناشئين' : 'YOUTH'}
+              kit={selectedClub.kit ?? STORE_KITS[0].kit}
+              clubTag={isAr ? selectedClub.shortAr : selectedClub.nameEn}
               className="h-full w-full"
             />
             <div className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[10px] font-bold text-neutral-400">
@@ -304,6 +321,32 @@ export const CreatePlayerScreen: React.FC<CreatePlayerScreenProps> = ({
                 >
                   {isAr ? 'اليسرى' : 'Left'}
                 </button>
+              </div>
+            </div>
+
+            {/* Starting Club Selector (All 21 Egyptian Premier League clubs) */}
+            <div className="mb-2">
+              <div className="mb-1 flex items-center justify-between">
+                <label className="text-[11px] font-bold text-neutral-400">
+                  {isAr ? 'اختر نادي البداية (رحلة الصعود)' : 'Choose Starter Club'}
+                </label>
+                <span className="font-mono-num text-[10px] font-black text-amber-300">
+                  OVR {selectedClub.ovr}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 rounded-lg border border-white/15 bg-neutral-950 px-2 py-1">
+                <ClubBadge clubId={selectedClub.id} clubName={selectedClub.nameAr} size={26} />
+                <select
+                  value={startingClubId}
+                  onChange={(e) => setStartingClubId(e.target.value)}
+                  className="min-w-0 flex-1 bg-transparent text-xs font-extrabold text-white focus:outline-none"
+                >
+                  {starterClubs.map((club) => (
+                    <option key={club.id} value={club.id} className="bg-neutral-950 text-white">
+                      {isAr ? `${club.nameAr} (${club.ovr})` : `${club.nameEn} (${club.ovr})`}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           </div>
@@ -539,7 +582,7 @@ export const CreatePlayerScreen: React.FC<CreatePlayerScreenProps> = ({
 
           <button
             type="button"
-            onClick={() => onComplete(draft)}
+            onClick={() => onComplete(draft, startingClubId)}
             className="flex min-h-[38px] items-center gap-1.5 rounded-xl bg-red-600 px-5 py-1.5 text-xs font-black text-white shadow-lg hover:bg-red-500 active:scale-95 sm:text-sm"
           >
             <span>{isAr ? 'التالي' : 'Next'}</span>

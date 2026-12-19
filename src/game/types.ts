@@ -33,7 +33,7 @@ export type CameraMode = 'hybrid' | 'fifa' | 'pes' | 'pitch';
 
 export type WeatherType = 'sunny' | 'rain' | 'fog';
 
-export type GoalCelebrationId = 'camera' | 'siuuu' | 'sujood' | 'shirt_off' | 'dance';
+export type GoalCelebrationId = 'siuuu' | 'knee_slide' | 'heart' | 'sujood' | 'dance' | 'camera' | 'shirt_off';
 
 export type MatchPhase =
   | 'entrance'
@@ -50,6 +50,7 @@ export type MatchPhase =
   | 'kickoff_walk'
   | 'paused_halftime'
   | 'secondhalf_walk'
+  | 'paused_replay'
   | 'paused_fulltime';
 
 export type RefereeActionType =
@@ -122,12 +123,19 @@ export type PlayerSpecialPose =
   | 'bench_sit'
   | 'celeb_camera'
   | 'celeb_siuuu'
+  | 'celeb_knee_slide'
+  | 'celeb_heart'
   | 'celeb_sujood'
   | 'celeb_shirt_off'
   | 'celeb_dance'
   | 'ask_sub'
   | 'sideline_warmup'
-  | 'rain_slip';
+  | 'rain_slip'
+  | 'sad_head_down'
+  | 'sad_waist'
+  | 'sad_head_shake'
+  | 'sad_sit'
+  | 'win_celebrate';
 
 export interface PlayerRuntimeState {
   profile: PlayerProfile;
@@ -263,6 +271,8 @@ export interface MatchStats {
   isChargingShoot: boolean;
   isChargingThrough: boolean;
   ballCarrierNameAr: string;
+  ballCarrierNumber?: number;
+  ballCarrierStamina?: number;
   ballCarrierTeam: TeamId | null;
   cameraMode: CameraMode;
   activeCameraLabel: string;
@@ -288,6 +298,53 @@ export interface MatchStats {
   askSubFeedback: string | null;
   tifoActive: boolean;
   jumbotronGoalOverlay?: { scorerName: string; teamName: string; scoreText: string } | null;
+  ballState: 'attack' | 'defense' | 'loose';
+  onWing: boolean;
+  oppJustPassed: boolean;
+  cornerAimLabel: string | null;
+  coachSubSuggestion: { outId: string; outName: string; outNumber: number; outStamina: number } | null;
+  activeSubBanner: { outName: string; inName: string } | null;
+  redClubId?: string;
+  blueClubId?: string;
+  redClubOvr?: number;
+  blueClubOvr?: number;
+  blueRoster?: MatchPlayerSummary[];
+  entranceLineupVisible?: boolean;
+  entranceLineupClosing?: boolean;
+  roundNumber?: number;
+  matchLeagueTitle?: string;
+  celebrationBanner?: {
+    scorerName: string;
+    teamName: string;
+    minute: number;
+    scoreText: string;
+    isSiu: boolean;
+  } | null;
+  replayState?: {
+    active: boolean;
+    kind: 'goal' | 'post' | 'save' | 'wide';
+    fadeBlack: boolean;
+    angle: 1 | 2;
+    cupTransition: boolean;
+    scorerName: string;
+    minute: number;
+    scoreText: string;
+  } | null;
+  matchMode?: 'league' | 'cup' | 'national' | 'online' | 'caf' | 'cwc' | 'friendly';
+  isBenchWatch?: boolean;
+  coachStartMinute?: number;
+  coachDecisionMessage?: string | null;
+  userInjuryAlert?: string | null;
+  subOnBanner?: string | null;
+  fulltimeStage?: 'losing' | 'winning' | 'motm' | 'summary' | null;
+  motmOverlay?: {
+    nameAr: string;
+    clubNameAr: string;
+    rating: number;
+    goals: number;
+    assists: number;
+    isUser: boolean;
+  } | null;
 }
 
 export interface MatchFinishSummary {
@@ -301,6 +358,19 @@ export interface MatchFinishSummary {
   yellowCardsUser: number;
   redCardsUser: number;
   isCleanSheet: boolean;
+  motmNameAr?: string;
+  motmClubNameAr?: string;
+  motmIsUser?: boolean;
+  motmTeam?: TeamId;
+  motmPlayerNumber?: number;
+  motmGoals?: number;
+  motmAssists?: number;
+  motmRating?: number;
+  motmPoints?: number;
+  userSaves?: number;
+  userTacklesWon?: number;
+  userDribblesWon?: number;
+  userPassAccuracy?: number;
 }
 
 export interface MatchLaunchConfig {
@@ -337,6 +407,16 @@ export interface MatchLaunchConfig {
   jumbotronGoalShow?: boolean;
   customRedTeammates?: Array<{ nameAr: string; number: number; role: PlayerRole }>;
   customBlueTeammates?: Array<{ nameAr: string; number: number; role: PlayerRole }>;
+  redClubId?: string;
+  blueClubId?: string;
+  redClubOvr?: number;
+  blueClubOvr?: number;
+  roundNumber?: number;
+  matchLeagueTitle?: string;
+  userFitnessPct?: number;
+  userInjuredOut?: boolean;
+  coachStartDecision?: 'starter' | 'bench_60' | 'bench_70' | 'bench_80' | 'injured_out';
+  coachDecisionMessage?: string;
   onMatchFinish?: (result: MatchFinishSummary) => void;
 }
 
